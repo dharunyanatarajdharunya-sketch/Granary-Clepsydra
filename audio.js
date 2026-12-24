@@ -4,7 +4,7 @@ class SoundEngine {
     this.ctx = null;
     this.muted = false;
   }
-
+ 
   unlock() {
     if (this.muted) return;
     if (!this.ctx) {
