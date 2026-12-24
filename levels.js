@@ -1,7 +1,7 @@
 // Level definitions and simulation constants for G1315: Granary Clepsydra
 
 const VALVE_SETTINGS = [
-  { id: 0, rate: -2, speed: -14, label: "DRAIN", short: "-2", hotkey: "1", color: "#e06c53" },
+  { id: 0, rate: -2, speed: -14, label: "DRAIN", short: "-2", hotkey: "1", color: "#e06c53" }, 
   { id: 1, rate: 0, speed: 0, label: "SHUT", short: "0", hotkey: "2", color: "#a89882" },
   { id: 2, rate: 1, speed: 5, label: "1x", short: "+1", hotkey: "3", color: "#5cb8d1" },
   { id: 3, rate: 2, speed: 11, label: "2x", short: "+2", hotkey: "4", color: "#4da6ff" },
