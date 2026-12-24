@@ -4,7 +4,7 @@
   const CANVAS_W = 1200;
   const CANVAS_H = 720;
 
-  // Clepsydra & chute vertical geometry
+  // Clepsydra & chute vertical geometry 
   const GEO = {
     nozzleY: 148,
     glassTop: 158,
