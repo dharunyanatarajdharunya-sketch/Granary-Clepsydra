@@ -20,6 +20,7 @@
   const levelSelectScreen = document.getElementById('levelSelectScreen');
   const instructionsScreen = document.getElementById('instructionsScreen');
   const pauseScreen = document.getElementById('pauseScreen');
+  const gameOverScreen = document.getElementById('gameOverScreen');
   const levelCompleteScreen = document.getElementById('levelCompleteScreen');
   const victoryScreen = document.getElementById('victoryScreen');
 
@@ -48,6 +49,9 @@
   const btnReplayLevel = document.getElementById('btnReplayLevel');
   const btnPlayAgain = document.getElementById('btnPlayAgain');
   const btnVictoryTitle = document.getElementById('btnVictoryTitle');
+  const btnRetryFail = document.getElementById('btnRetryFail');
+  const btnLevelsFail = document.getElementById('btnLevelsFail');
+  const btnMenuFail = document.getElementById('btnMenuFail');
 
   // --- Sound Engine (Web Audio API: Music + SFX) ---
   class SoundEngine {
@@ -522,7 +526,7 @@
   }
 
   function showOverlay(el) {
-    [startScreen, levelSelectScreen, instructionsScreen, pauseScreen, levelCompleteScreen, victoryScreen].forEach(s => {
+    [startScreen, levelSelectScreen, instructionsScreen, pauseScreen, gameOverScreen, levelCompleteScreen, victoryScreen].forEach(s => {
       if (s) s.classList.add('hidden');
     });
     if (el) el.classList.remove('hidden');
@@ -610,8 +614,16 @@
     if (!hit) return;
 
     if (movesLeft <= 0) {
-      hudStatusText.textContent = 'No moves remaining! Press ↻ to restart the level.';
       sound.playGate();
+      mode = 'gameover';
+      const partialScore = exactMatches * 150 + obstaclesCleared * 200;
+      const failReasonEl = document.getElementById('failReason');
+      const failScoreEl = document.getElementById('failScore');
+      if (failReasonEl) {
+        failReasonEl.textContent = 'You ran out of moves before every granary silo could be filled.';
+      }
+      if (failScoreEl) failScoreEl.textContent = partialScore.toLocaleString();
+      showOverlay(gameOverScreen);
       return;
     }
 
@@ -735,6 +747,28 @@
     hud.classList.add('hidden');
     showOverlay(startScreen);
   });
+  if (btnRetryFail) {
+    btnRetryFail.addEventListener('click', () => {
+      loadLevel(currentLevelIndex);
+      mode = 'playing';
+      showOverlay(null);
+    });
+  }
+  if (btnLevelsFail) {
+    btnLevelsFail.addEventListener('click', () => {
+      mode = 'start';
+      hud.classList.add('hidden');
+      renderLevelSelect();
+      showOverlay(levelSelectScreen);
+    });
+  }
+  if (btnMenuFail) {
+    btnMenuFail.addEventListener('click', () => {
+      mode = 'start';
+      hud.classList.add('hidden');
+      showOverlay(startScreen);
+    });
+  }
 
   // --- Simulation Update ---
   function updateSimulation(dt) {

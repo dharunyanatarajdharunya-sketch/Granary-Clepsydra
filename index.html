@@ -176,6 +176,28 @@
       </div>
     </div>
 
+    <!-- Game Over Overlay -->
+    <div id="gameOverScreen" class="overlay hidden">
+      <div class="panel compact-panel">
+        <div class="eyebrow">SIMULATION HALTED</div>
+        <h2 style="color:#ff8a70;">Game Over</h2>
+        <p id="failReason" class="subtitle">
+          You ran out of moves before every granary silo could be filled.
+        </p>
+        <div class="stats-grid" style="grid-template-columns: 1fr;">
+          <div class="stat-card">
+            <span class="stat-label">FINAL SCORE</span>
+            <span id="failScore" class="stat-value">0</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btnRetryFail" class="btn btn-primary">Retry</button>
+          <button id="btnLevelsFail" class="btn btn-secondary">Level Selection</button>
+          <button id="btnMenuFail" class="btn btn-ghost">Main Menu</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Final Completion Screen -->
     <div id="victoryScreen" class="overlay hidden">
       <div class="panel hero-panel">
