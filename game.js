@@ -388,6 +388,9 @@
   let elapsedTime = 0;
   let movesLeft = 14;
   let maxMoves = 14;
+  let exactMatches = 0;
+  let obstaclesCleared = 0;
+  let totalScoreAllLevels = 0;
   let totalTimeAllLevels = 0;
   let totalGrainAllLevels = 0;
   let waterUsed = 0;
@@ -509,6 +512,8 @@
     waterUsed = 0;
     maxMoves = index === 0 ? 14 : 20 + (index - 1) * 4;
     movesLeft = maxMoves;
+    exactMatches = 0;
+    obstaclesCleared = 0;
     level.basins.forEach(b => { b.exactRefunded = false; });
     hoveredItem = null;
     updateHUD();
@@ -526,6 +531,7 @@
     sound.playStart();
     totalTimeAllLevels = 0;
     totalGrainAllLevels = 0;
+    totalScoreAllLevels = 0;
     loadLevel(index);
 
     const activeOverlay = [startScreen, levelSelectScreen].find(
@@ -627,6 +633,7 @@
     } else if (hit.kind === 'hopper' && hit.obj.clogged) {
       hit.obj.clogged = false;
       hit.obj.clogCooldown = 14 + Math.random() * 10;
+      obstaclesCleared += 1;
       sound.playGate();
       hudStatusText.textContent = `${hit.obj.label} cleared! Auger screw spinning again.`;
     }
@@ -794,6 +801,7 @@
       if (Math.abs(b.water - b.threshold) <= 1.5) {
         if (!b.exactRefunded) {
           b.exactRefunded = true;
+          exactMatches += 1;
           movesLeft += 1;
           sound.playGrainChime();
           hudStatusText.textContent = `Exact water-level match on ${b.label}! +1 move refunded.`;
@@ -950,6 +958,9 @@
     if (allFull) {
       sound.playWin();
       const stored = level.silos.reduce((sum, s) => sum + s.target, 0);
+      const timeBonus = Math.max(0, Math.round(600 - elapsedTime * 5));
+      const levelScore = exactMatches * 150 + movesLeft * 100 + timeBonus + obstaclesCleared * 200;
+      totalScoreAllLevels += levelScore;
       totalGrainAllLevels += stored;
       totalTimeAllLevels += elapsedTime;
 
@@ -961,6 +972,8 @@
           document.getElementById('statTime').textContent = formatTime(elapsedTime);
           const eff = Math.max(68, Math.min(99, Math.round(100 - waterUsed * 0.04)));
           document.getElementById('statEff').textContent = `${eff}%`;
+          const scoreEl = document.getElementById('statScore');
+          if (scoreEl) scoreEl.textContent = levelScore.toLocaleString();
           showOverlay(levelCompleteScreen);
         } else {
           mode = 'victory';
@@ -968,6 +981,8 @@
           document.getElementById('vicTime').textContent = formatTime(totalTimeAllLevels);
           document.getElementById('vicRating').textContent =
             totalTimeAllLevels < 110 ? 'Master Miller' : 'Keeper of the Weir';
+          const vicScoreEl = document.getElementById('vicScore');
+          if (vicScoreEl) vicScoreEl.textContent = totalScoreAllLevels.toLocaleString();
           showOverlay(victoryScreen);
         }
       }
