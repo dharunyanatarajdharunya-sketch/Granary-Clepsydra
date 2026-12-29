@@ -182,17 +182,114 @@ html, body {
   margin-bottom: 10px;
 }
 
-.title {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(32px, 5vw, 50px);
-  line-height: 1.08;
-  color: var(--text-main);
-  margin-bottom: 14px;
-  text-shadow: 0 2px 16px rgba(240, 194, 92, 0.22);
+.title-wrap {
+  position: relative;
+  display: inline-block;
+  margin-bottom: 18px;
 }
 
-.title span {
-  color: var(--grain-gold);
+.title {
+  font-family: 'Cinzel', 'Trajan Pro', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  font-size: clamp(34px, 5.4vw, 54px);
+  line-height: 1.05;
+  letter-spacing: 0.1em;
+  color: var(--text-main);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.metallic-title .title-top,
+.metallic-title .title-main {
+  display: block;
+  background: linear-gradient(
+    115deg,
+    #8d6020 0%,
+    #f6d57a 22%,
+    #fff1b8 38%,
+    #c88f2d 52%,
+    #f9dc84 72%,
+    #7a4f18 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 12px rgba(240, 194, 92, 0.35))
+          drop-shadow(0 1px 0 rgba(255, 240, 190, 0.25));
+  animation: goldShimmer 5.5s ease-in-out infinite;
+}
+
+.metallic-title .title-top {
+  font-size: 0.68em;
+  letter-spacing: 0.26em;
+  margin-bottom: 2px;
+}
+
+.metallic-title .title-main {
+  font-size: 1.05em;
+  letter-spacing: 0.12em;
+}
+
+@keyframes goldShimmer {
+  0%, 100% {
+    background-position: 0% 50%;
+    filter: drop-shadow(0 3px 12px rgba(240, 194, 92, 0.32))
+            drop-shadow(0 0 18px rgba(240, 194, 92, 0.16));
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: drop-shadow(0 3px 16px rgba(255, 214, 112, 0.5))
+            drop-shadow(0 0 26px rgba(240, 194, 92, 0.28));
+  }
+}
+
+.title-waterline {
+  position: relative;
+  width: 82%;
+  height: 18px;
+  margin: 4px auto 0;
+  border-top: 2px solid rgba(114, 209, 230, 0.45);
+  background: linear-gradient(90deg, transparent, rgba(88, 180, 201, 0.28), transparent);
+  overflow: visible;
+}
+
+.title-waterline::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 38%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #9be6f5, transparent);
+  animation: waterSlide 3.6s linear infinite;
+}
+
+@keyframes waterSlide {
+  0% { left: -38%; }
+  100% { left: 100%; }
+}
+
+.water-drop {
+  position: absolute;
+  top: -1px;
+  width: 5px;
+  height: 8px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: radial-gradient(circle at 35% 30%, #d4f7ff, #4da6bc);
+  box-shadow: 0 0 6px rgba(114, 209, 230, 0.7);
+  opacity: 0;
+  animation: titleDrip 3.2s ease-in infinite;
+}
+
+.water-drop.d1 { left: 22%; animation-delay: 0s; }
+.water-drop.d2 { left: 50%; animation-delay: 1.1s; }
+.water-drop.d3 { left: 78%; animation-delay: 2.2s; }
+
+@keyframes titleDrip {
+  0% { transform: translateY(0) scale(0.8); opacity: 0; }
+  15% { opacity: 0.95; }
+  75% { transform: translateY(15px) scale(1); opacity: 0.85; }
+  100% { transform: translateY(20px) scale(0.4); opacity: 0; }
 }
 
 h2 {
