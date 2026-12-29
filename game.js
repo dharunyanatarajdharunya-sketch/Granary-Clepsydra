@@ -799,11 +799,34 @@
           const basinTop = basin.y + dropOffset;
           if (p.y >= basinTop && Math.abs(p.x - basin.x) < basin.w / 2) {
             basin.water = Math.min(basin.maxWater, basin.water + 3.8);
+            // Spawn splashing droplets when water hits the vessel surface
+            const waterLevelY = basinTop + basin.h - 2 - (basin.h - 4) * (basin.water / basin.maxWater);
+            const splashY = Math.min(basinTop + 10, waterLevelY);
+            for (let k = 0; k < 3; k++) {
+              particles.push({
+                kind: 'splash',
+                x: p.x,
+                y: splashY,
+                vx: (Math.random() - 0.5) * 95,
+                vy: -(65 + Math.random() * 85),
+                r: 2 + Math.random() * 1.4,
+                life: 0.35 + Math.random() * 0.18,
+                maxLife: 0.53,
+              });
+            }
             particles.splice(i, 1);
             continue;
           }
         }
         if (p.y > WORLD_H) particles.splice(i, 1);
+        continue;
+      }
+
+      if (p.kind === 'splash') {
+        p.life -= simDt;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+        }
         continue;
       }
 
@@ -1434,14 +1457,43 @@
     }
 
     function drawSiphons() {
+      const nowSec = performance.now() / 1000;
       for (const s of level.siphons) {
         const isHover = hoveredItem && hoveredItem.kind === 'siphon' && hoveredItem.obj === s;
-        // Overhead copper pipe
+        // Transparent glass-and-copper siphon pipe
+        ctx.fillStyle = 'rgba(20, 42, 48, 0.72)';
+        ctx.fillRect(s.x - 8, 20, 16, s.pipeEndY - 20);
         ctx.strokeStyle = '#4d8a7e';
-        ctx.lineWidth = 14;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(s.x - 8, 20, 16, s.pipeEndY - 20);
+
+        // Flowing water stream & droplets inside the transparent pipe
+        if (s.rate > 0) {
+          const streamAlpha = s.rate === 1 ? 0.55 : 0.85;
+          const sg = ctx.createLinearGradient(s.x - 6, 0, s.x + 6, 0);
+          sg.addColorStop(0, `rgba(60, 165, 190, ${streamAlpha})`);
+          sg.addColorStop(0.5, `rgba(170, 240, 255, ${streamAlpha})`);
+          sg.addColorStop(1, `rgba(45, 130, 155, ${streamAlpha})`);
+          ctx.fillStyle = sg;
+          ctx.fillRect(s.x - 5, 22, 10, s.pipeEndY - 24);
+
+          const flowSpeed = s.rate === 1 ? 75 : 175;
+          const pipeLen = s.pipeEndY - 24;
+          const offset = (nowSec * flowSpeed) % 28;
+          ctx.fillStyle = 'rgba(230, 252, 255, 0.8)';
+          for (let py = 24 + offset; py < s.pipeEndY - 4; py += 28) {
+            ctx.beginPath();
+            ctx.ellipse(s.x, py, 2.5, 5.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Specular glass highlight
+        ctx.strokeStyle = 'rgba(220, 248, 255, 0.35)';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(s.x, 20);
-        ctx.lineTo(s.x, s.pipeEndY);
+        ctx.moveTo(s.x - 4, 22);
+        ctx.lineTo(s.x - 4, s.pipeEndY - 4);
         ctx.stroke();
 
         // Nozzle tip
@@ -1658,6 +1710,12 @@
           ctx.fillStyle = '#72d1e6';
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, p.r * 0.78, p.r * 1.15, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.kind === 'splash') {
+          const alpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = `rgba(195, 244, 255, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r * (0.6 + 0.4 * alpha), 0, Math.PI * 2);
           ctx.fill();
         } else if (p.kind === 'grain') {
           ctx.fillStyle = '#f0c25c';
