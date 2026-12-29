@@ -1676,6 +1676,25 @@
         ctx.font = 'bold 11px Segoe UI, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(h.clogged ? 'CLOGGED (CLICK)' : h.label, h.x, h.y - 44);
+
+        // Pulsing warning animation ring & badge when clogged
+        if (h.clogged) {
+          const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+          ctx.strokeStyle = `rgba(255, 110, 82, ${0.4 + 0.55 * pulse})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, 44 + pulse * 10, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = '#e0533c';
+          ctx.beginPath();
+          ctx.arc(h.x + 36, h.y - 24, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff5e6';
+          ctx.font = 'bold 13px Segoe UI, sans-serif';
+          ctx.fillText('!', h.x + 36, h.y - 19);
+        }
+
         ctx.restore();
       }
     }
