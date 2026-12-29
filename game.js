@@ -567,6 +567,11 @@
         return { kind: 'gate', obj: g };
       }
     }
+    for (const h of level.hoppers) {
+      if (h.clogged && Math.hypot(wx - h.x, wy - h.y) < 46) {
+        return { kind: 'hopper', obj: h };
+      }
+    }
     return null;
   }
 
@@ -601,6 +606,11 @@
       hit.obj.dir *= -1;
       sound.playGate();
       hudStatusText.textContent = `${hit.obj.label} swung ${hit.obj.dir < 0 ? 'LEFT' : 'RIGHT'}.`;
+    } else if (hit.kind === 'hopper' && hit.obj.clogged) {
+      hit.obj.clogged = false;
+      hit.obj.clogCooldown = 14 + Math.random() * 10;
+      sound.playGate();
+      hudStatusText.textContent = `${hit.obj.label} cleared! Auger screw spinning again.`;
     }
   });
 
@@ -768,8 +778,23 @@
       }
     }
 
-    // 3. Hoppers emit golden grain kernels when their downstream auto-gate is open
+    // 3. Hoppers emit golden grain kernels via rotating mechanical auger screw
     for (const h of level.hoppers) {
+      if (h.clogCooldown === undefined) h.clogCooldown = 15 + Math.random() * 12;
+      if (h.augerPhase === undefined) h.augerPhase = 0;
+
+      if (!h.clogged) {
+        h.augerPhase += simDt * 5.2;
+        h.clogCooldown -= simDt;
+        if (h.clogCooldown <= 0 && elapsedTime > 12) {
+          h.clogged = true;
+          sound.playGate();
+          hudStatusText.textContent = `⚠ ${h.label} clogged! Click it to clear the auger jam.`;
+        }
+      }
+
+      if (h.clogged) continue;
+
       h.timer += simDt;
       if (h.timer >= h.rate) {
         h.timer -= h.rate;
@@ -1596,8 +1621,17 @@
 
     function drawHoppers() {
       for (const h of level.hoppers) {
+        const isHover = hoveredItem && hoveredItem.kind === 'hopper' && hoveredItem.obj === h;
+        const phase = h.augerPhase || 0;
         ctx.save();
-        ctx.fillStyle = '#7a5724';
+
+        if (h.clogged) {
+          ctx.shadowColor = '#e0533c';
+          ctx.shadowBlur = isHover ? 24 : 14;
+        }
+
+        // Hopper funnel body
+        ctx.fillStyle = h.clogged ? '#6b2c22' : '#7a5724';
         ctx.beginPath();
         ctx.moveTo(h.x - 42, h.y - 30);
         ctx.lineTo(h.x + 42, h.y - 30);
@@ -1605,18 +1639,43 @@
         ctx.lineTo(h.x - 14, h.y + 28);
         ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = '#e0b364';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = h.clogged ? (isHover ? '#ffffff' : '#ff8a70') : '#e0b364';
+        ctx.lineWidth = h.clogged ? 3 : 2;
         ctx.stroke();
+        ctx.shadowBlur = 0;
 
-        // Grain peek at top
+        // Rotating helical auger screw shaft visible inside the hopper throat
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(h.x - 36, h.y - 26);
+        ctx.lineTo(h.x + 36, h.y - 26);
+        ctx.lineTo(h.x + 12, h.y + 24);
+        ctx.lineTo(h.x - 12, h.y + 24);
+        ctx.closePath();
+        ctx.clip();
+
+        ctx.strokeStyle = h.clogged ? '#f29b88' : '#e8c16b';
+        ctx.lineWidth = 3.2;
+        const screwOffset = (phase * 7) % 14;
+        for (let sy = h.y - 30 + screwOffset; sy < h.y + 30; sy += 14) {
+          ctx.beginPath();
+          ctx.moveTo(h.x - 24, sy - 4);
+          ctx.lineTo(h.x + 24, sy + 4);
+          ctx.stroke();
+        }
+        // Central auger axle
+        ctx.fillStyle = '#2d2016';
+        ctx.fillRect(h.x - 4, h.y - 28, 8, 56);
+        ctx.restore();
+
+        // Grain mound at top
         ctx.fillStyle = '#f0c25c';
         ctx.fillRect(h.x - 36, h.y - 35, 72, 6);
 
-        ctx.fillStyle = '#f4ead8';
+        ctx.fillStyle = h.clogged ? '#ff9c8a' : '#f4ead8';
         ctx.font = 'bold 11px Segoe UI, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(h.label, h.x, h.y - 44);
+        ctx.fillText(h.clogged ? 'CLOGGED (CLICK)' : h.label, h.x, h.y - 44);
         ctx.restore();
       }
     }
