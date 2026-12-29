@@ -25,8 +25,7 @@
   const btnPlay = document.getElementById('btnPlay');
   const btnOpenLevels = document.getElementById('btnOpenLevels');
   const btnCloseLevels = document.getElementById('btnCloseLevels');
-  const btnStartCardL1 = document.getElementById('btnStartCardL1');
-  const btnStartCardL2 = document.getElementById('btnStartCardL2');
+  const levelCardsGrid = document.getElementById('levelCardsGrid');
   const btnInstructions = document.getElementById('btnInstructions');
   const btnCloseInstructions = document.getElementById('btnCloseInstructions');
   const btnSelectL1 = document.getElementById('btnSelectL1');
@@ -61,7 +60,7 @@
         if (AudioCtx) this.ctx = new AudioCtx();
       }
       if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+        this.ctx.resume().catch(() => { });
       }
       return this.ctx;
     }
@@ -395,10 +394,75 @@
     };
   }
 
+  // --- 5-Level Catalog & Unlock Persistence ---
+  const LEVEL_CATALOG = [
+    { index: 0, roman: 'I', name: 'Upper Terrace', diff: 'Easy', diffClass: 'diff-easy', desc: '1 siphon, 1 basin, 2 silos.' },
+    { index: 1, roman: 'II', name: 'Twin Clepsydra', diff: 'Medium', diffClass: 'diff-medium', desc: '2 siphons, 2 basins, 3 silos.' },
+    { index: 2, roman: 'III', name: 'Copper Aqueduct', diff: 'Hard', diffClass: 'diff-hard', desc: 'Faster draining basins & higher quota.' },
+    { index: 3, roman: 'IV', name: 'Iron Counterweight', diff: 'Expert', diffClass: 'diff-expert', desc: 'Steep siphon pressure & 3 silos.' },
+    { index: 4, roman: 'V', name: 'Grand Harvest Weir', diff: 'Master', diffClass: 'diff-master', desc: 'Peak drainage & master grain target.' },
+  ];
+
+  let unlockedLevel = 0; // 0-indexed highest unlocked level
+  try {
+    const saved = parseInt(localStorage.getItem('gc_unlocked_level') || '0', 10);
+    if (!Number.isNaN(saved)) unlockedLevel = Math.max(0, Math.min(4, saved));
+  } catch { }
+
+  function saveUnlocked(idx) {
+    if (idx > unlockedLevel && idx <= 4) {
+      unlockedLevel = idx;
+      try { localStorage.setItem('gc_unlocked_level', String(unlockedLevel)); } catch { }
+    }
+  }
+
+  function buildLevelByIndex(index) {
+    if (index === 0) return createLevel1();
+    const lv = createLevel2();
+    const meta = LEVEL_CATALOG[index] || LEVEL_CATALOG[1];
+    lv.index = meta.index;
+    lv.roman = meta.roman;
+    lv.name = meta.name;
+    const drainBoost = (index - 1) * 0.9;
+    const targetBoost = (index - 1) * 12;
+    lv.basins.forEach(b => {
+      b.drainRate += drainBoost;
+      b.threshold = Math.min(72, b.threshold + (index - 1) * 5);
+    });
+    lv.silos.forEach(s => {
+      s.target += targetBoost;
+    });
+    lv.hint = `${meta.name} (${meta.diff}): Keep both siphons balanced and fill all 3 silos.`;
+    return lv;
+  }
+
+  function renderLevelSelect() {
+    if (!levelCardsGrid) return;
+    levelCardsGrid.innerHTML = '';
+    LEVEL_CATALOG.forEach(meta => {
+      const isUnlocked = meta.index <= unlockedLevel;
+      const card = document.createElement('div');
+      card.className = `level-card${isUnlocked ? '' : ' locked'}`;
+      card.innerHTML = `
+        <div class="level-card-top">
+          <span class="level-card-badge">TERRACE ${meta.roman}</span>
+          <span class="diff-pill ${meta.diffClass}">${meta.diff}</span>
+        </div>
+        <h3>${meta.name}</h3>
+        <p>${meta.desc}</p>
+        <div class="level-card-status">${isUnlocked ? '▶ Play Level' : '🔒 Locked'}</div>
+      `;
+      if (isUnlocked) {
+        card.addEventListener('click', () => startGame(meta.index));
+      }
+      levelCardsGrid.appendChild(card);
+    });
+  }
+
   // --- Level Loading & UI Transitions ---
   function loadLevel(index) {
     currentLevelIndex = index;
-    level = index === 0 ? createLevel1() : createLevel2();
+    level = buildLevelByIndex(index);
     particles = [];
     elapsedTime = 0;
     waterUsed = 0;
@@ -515,10 +579,11 @@
   });
 
   btnPlay.addEventListener('click', () => startGame(selectedStartLevel));
-  btnOpenLevels.addEventListener('click', () => showOverlay(levelSelectScreen));
+  btnOpenLevels.addEventListener('click', () => {
+    renderLevelSelect();
+    showOverlay(levelSelectScreen);
+  });
   btnCloseLevels.addEventListener('click', () => showOverlay(startScreen));
-  btnStartCardL1.addEventListener('click', () => startGame(0));
-  btnStartCardL2.addEventListener('click', () => startGame(1));
   btnInstructions.addEventListener('click', () => showOverlay(instructionsScreen));
   btnCloseInstructions.addEventListener('click', () => {
     if (mode === 'playing') {
@@ -573,7 +638,8 @@
   });
 
   btnNextLevel.addEventListener('click', () => {
-    loadLevel(1);
+    const nextIdx = Math.min(4, currentLevelIndex + 1);
+    loadLevel(nextIdx);
     mode = 'playing';
     showOverlay(null);
   });
@@ -772,528 +838,392 @@
       totalGrainAllLevels += stored;
       totalTimeAllLevels += elapsedTime;
 
-      if (currentLevelIndex === 0) {
-        mode = 'levelComplete';
-        document.getElementById('statGrain').textContent = String(stored);
-        document.getElementById('statTime').textContent = formatTime(elapsedTime);
-        const eff = Math.max(68, Math.min(99, Math.round(100 - waterUsed * 0.04)));
-        document.getElementById('statEff').textContent = `${eff}%`;
-        showOverlay(levelCompleteScreen);
-      } else {
-        mode = 'victory';
-        document.getElementById('vicGrain').textContent = String(totalGrainAllLevels);
-        document.getElementById('vicTime').textContent = formatTime(totalTimeAllLevels);
-        document.getElementById('vicRating').textContent =
-          totalTimeAllLevels < 110 ? 'Master Miller' : 'Keeper of the Weir';
-        showOverlay(victoryScreen);
-      }
-    }
-  }
-
-  // --- Rendering ---
-  function drawGear(cx, cy, outerR, teeth, angle, color, rimColor) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(angle);
-    ctx.fillStyle = color;
-    ctx.strokeStyle = rimColor;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    const step = (Math.PI * 2) / teeth;
-    for (let i = 0; i < teeth; i++) {
-      const a0 = i * step;
-      const a1 = a0 + step * 0.25;
-      const a2 = a0 + step * 0.55;
-      const a3 = a0 + step * 0.8;
-      const innerR = outerR - 8;
-      if (i === 0) ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
-      else ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
-      ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
-      ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
-      ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Inner spokes cutout ring
-    ctx.fillStyle = '#17110c';
-    ctx.beginPath();
-    ctx.arc(0, 0, outerR * 0.48, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = rimColor;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Spokes
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 5;
-    for (let i = 0; i < 4; i++) {
-      const sa = (i * Math.PI) / 2;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(Math.cos(sa) * outerR * 0.5, Math.sin(sa) * outerR * 0.5);
-      ctx.stroke();
-    }
-
-    // Center hub
-    ctx.fillStyle = rimColor;
-    ctx.beginPath();
-    ctx.arc(0, 0, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawWaterwheel(cx, cy, r, angle) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(angle);
-
-    // Outer wooden rim
-    ctx.strokeStyle = '#3d2a1b';
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#6b4c30';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Paddles & spokes
-    const paddles = 12;
-    for (let i = 0; i < paddles; i++) {
-      const a = (i * Math.PI * 2) / paddles;
-      ctx.save();
-      ctx.rotate(a);
-      ctx.strokeStyle = '#4a3320';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(r + 6, 0);
-      ctx.stroke();
-
-      ctx.fillStyle = '#5d4128';
-      ctx.fillRect(r - 4, -5, 16, 10);
-      ctx.restore();
-    }
-
-    // Brass axle
-    ctx.fillStyle = '#9c7336';
-    ctx.beginPath();
-    ctx.arc(0, 0, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawBackgroundSilo(x, y, w, h, bandColor) {
-    // Cylindrical body with warm-to-cool shading
-    const grad = ctx.createLinearGradient(x, 0, x + w, 0);
-    grad.addColorStop(0, '#1e1610');
-    grad.addColorStop(0.28, '#382a1e');
-    grad.addColorStop(0.6, '#2b2016');
-    grad.addColorStop(1, '#140e0a');
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, y, w, h);
-
-    // Conical roof
-    ctx.fillStyle = '#2c3d38';
-    ctx.beginPath();
-    ctx.moveTo(x - 10, y);
-    ctx.lineTo(x + w / 2, y - 42);
-    ctx.lineTo(x + w + 10, y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(224, 179, 100, 0.25)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Iron/brass hoop bands
-    ctx.fillStyle = bandColor;
-    for (let by = y + 28; by < y + h; by += 52) {
-      ctx.fillRect(x, by, w, 5);
-    }
-
-    // Vertical seam highlight
-    ctx.strokeStyle = 'rgba(255, 224, 160, 0.08)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x + w * 0.3, y);
-    ctx.lineTo(x + w * 0.3, y + h);
-    ctx.stroke();
-  }
-
-  function drawBackground() {
-    const t = performance.now() / 1000;
-
-    // 1. Deep stone-and-timber granary interior gradient
-    const bg = ctx.createLinearGradient(0, 0, 0, WORLD_H);
-    bg.addColorStop(0, '#231a12');
-    bg.addColorStop(0.45, '#19120d');
-    bg.addColorStop(1, '#100b08');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-
-    // 2. Arched clerestory windows glowing with golden-hour sky
-    const winPositions = [260, 600, 940];
-    for (const wx of winPositions) {
-      const wg = ctx.createLinearGradient(wx, 10, wx, 170);
-      wg.addColorStop(0, 'rgba(248, 206, 128, 0.28)');
-      wg.addColorStop(0.55, 'rgba(184, 138, 68, 0.12)');
-      wg.addColorStop(1, 'rgba(35, 26, 18, 0.02)');
-      ctx.fillStyle = wg;
-      ctx.beginPath();
-      ctx.arc(wx, 95, 58, Math.PI, 0);
-      ctx.lineTo(wx + 58, 175);
-      ctx.lineTo(wx - 58, 175);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(224, 179, 100, 0.22)';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      // Window mullions
-      ctx.strokeStyle = 'rgba(24, 18, 12, 0.65)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(wx, 37);
-      ctx.lineTo(wx, 175);
-      ctx.moveTo(wx - 58, 105);
-      ctx.lineTo(wx + 58, 105);
-      ctx.stroke();
-    }
-
-    // 3. Large background grain silos (with ambient depth)
-    drawBackgroundSilo(130, 120, 118, 530, 'rgba(122, 87, 36, 0.45)');
-    drawBackgroundSilo(410, 90, 132, 560, 'rgba(77, 138, 126, 0.4)');
-    drawBackgroundSilo(660, 105, 126, 545, 'rgba(122, 87, 36, 0.45)');
-    drawBackgroundSilo(955, 125, 115, 525, 'rgba(77, 138, 126, 0.4)');
-
-    // 4. Animated background machinery (gears & waterwheel)
-    drawGear(335, 285, 42, 14, t * 0.28, '#382a1e', '#7a5724');
-    drawGear(388, 326, 28, 10, -t * 0.4, '#2d3f3b', '#5d9e90');
-    drawGear(865, 280, 44, 14, -t * 0.24, '#382a1e', '#7a5724');
-    drawGear(812, 322, 26, 9, t * 0.36, '#2d3f3b', '#5d9e90');
-
-    // Slow timber waterwheel in lower background
-    drawWaterwheel(120, 565, 68, t * 0.35);
-    drawWaterwheel(1080, 565, 62, -t * 0.32);
-
-    // 5. Mechanical verdigris copper pipes running across terraces
-    ctx.save();
-    ctx.strokeStyle = '#2d4f49';
-    ctx.lineWidth = 10;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(40, 175);
-    ctx.lineTo(1160, 175);
-    ctx.moveTo(40, 392);
-    ctx.lineTo(280, 392);
-    ctx.moveTo(920, 392);
-    ctx.lineTo(1160, 392);
-    ctx.stroke();
-
-    // Pipe flange highlights
-    ctx.fillStyle = '#4d8a7e';
-    for (let px = 120; px <= 1080; px += 160) {
-      ctx.fillRect(px - 3, 167, 6, 16);
-    }
-    ctx.restore();
-
-    // 6. Flowing water channels along the bottom terrace edge
-    const channelY = 636;
-    const wGrad = ctx.createLinearGradient(0, channelY, 0, channelY + 14);
-    wGrad.addColorStop(0, 'rgba(88, 180, 201, 0.55)');
-    wGrad.addColorStop(1, 'rgba(30, 82, 96, 0.85)');
-    ctx.fillStyle = wGrad;
-    ctx.fillRect(60, channelY, 1080, 14);
-
-    // Animated water ripples in the channel
-    ctx.strokeStyle = 'rgba(200, 244, 255, 0.45)';
-    ctx.lineWidth = 2;
-    const rippleOffset = (t * 65) % 80;
-    for (let rx = 60 + rippleOffset; rx < 1130; rx += 80) {
-      ctx.beginPath();
-      ctx.moveTo(rx, channelY + 4);
-      ctx.lineTo(rx + 26, channelY + 4);
-      ctx.moveTo(rx - 18, channelY + 9);
-      ctx.lineTo(rx + 8, channelY + 9);
-      ctx.stroke();
-    }
-
-    // 7. Diagonal volumetric sunbeams
-    ctx.save();
-    const beam = ctx.createLinearGradient(280, 0, 740, WORLD_H);
-    beam.addColorStop(0, 'rgba(245, 205, 128, 0.11)');
-    beam.addColorStop(0.55, 'rgba(240, 194, 92, 0.035)');
-    beam.addColorStop(1, 'rgba(240, 194, 92, 0)');
-    ctx.fillStyle = beam;
-    ctx.beginPath();
-    ctx.moveTo(200, 0);
-    ctx.lineTo(520, 0);
-    ctx.lineTo(940, WORLD_H);
-    ctx.lineTo(410, WORLD_H);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // 8. Vertical structural timber pillars with shadow depth
-    [90, 320, 880, 1110].forEach(x => {
-      // Cast shadow
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-      ctx.fillRect(x + 8, 0, 14, WORLD_H);
-      // Timber beam
-      const pGrad = ctx.createLinearGradient(x - 10, 0, x + 10, 0);
-      pGrad.addColorStop(0, '#1d140e');
-      pGrad.addColorStop(0.5, '#332418');
-      pGrad.addColorStop(1, '#16100b');
-      ctx.fillStyle = pGrad;
-      ctx.fillRect(x - 10, 0, 20, WORLD_H);
-      ctx.strokeStyle = 'rgba(224, 179, 100, 0.12)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x - 10, 0, 20, WORLD_H);
-    });
-
-    // 9. Wooden terraced platforms with drop shadows and brass rails
-    for (const terr of level.terraces) {
-      // Ambient shadow beneath terrace
-      const sh = ctx.createLinearGradient(0, terr.y + terr.h, 0, terr.y + terr.h + 18);
-      sh.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
-      sh.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = sh;
-      ctx.fillRect(terr.x, terr.y + terr.h, terr.w, 18);
-
-      // Timber decking
-      const grad = ctx.createLinearGradient(0, terr.y, 0, terr.y + terr.h);
-      grad.addColorStop(0, '#5a412c');
-      grad.addColorStop(1, '#2b1e14');
-      ctx.fillStyle = grad;
-      ctx.fillRect(terr.x, terr.y, terr.w, terr.h);
-      ctx.strokeStyle = 'rgba(224, 179, 100, 0.32)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(terr.x, terr.y, terr.w, terr.h);
-    }
-
-    // 10. Floating golden dust motes
-    for (const d of dustMotes) {
-      ctx.fillStyle = `rgba(248, 224, 168, ${d.alpha})`;
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  function drawChutes() {
-    for (const c of level.chutes) {
-      ctx.save();
-      ctx.lineCap = 'round';
-      // Outer timber rail
-      ctx.strokeStyle = '#3b291a';
-      ctx.lineWidth = 24;
-      ctx.beginPath();
-      ctx.moveTo(c.x1, c.y1);
-      ctx.lineTo(c.x2, c.y2);
-      ctx.stroke();
-      // Inner recessed channel
-      ctx.strokeStyle = '#1b130d';
-      ctx.lineWidth = 14;
-      ctx.beginPath();
-      ctx.moveTo(c.x1, c.y1);
-      ctx.lineTo(c.x2, c.y2);
-      ctx.stroke();
-      // Brass highlight edge
-      ctx.strokeStyle = 'rgba(224, 179, 100, 0.35)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(c.x1, c.y1);
-      ctx.lineTo(c.x2, c.y2);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  function drawLinkages() {
-    // Draw iron linkage rods connecting each clepsydra basin to its auto gate
-    for (const b of level.basins) {
-      const g = level.gates.find(gt => gt.id === b.linkedGate);
-      if (!g) continue;
-      const drop = b.active ? 16 : 0;
-      ctx.save();
-      ctx.strokeStyle = b.active ? '#58b4c9' : 'rgba(184, 138, 68, 0.5)';
-      ctx.lineWidth = b.active ? 3 : 2;
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.moveTo(b.x, b.y + drop + 22);
-      ctx.lineTo(b.x, g.y);
-      ctx.lineTo(g.x, g.y);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  function drawSiphons() {
-    for (const s of level.siphons) {
-      const isHover = hoveredItem && hoveredItem.kind === 'siphon' && hoveredItem.obj === s;
-      // Overhead copper pipe
-      ctx.strokeStyle = '#4d8a7e';
-      ctx.lineWidth = 14;
-      ctx.beginPath();
-      ctx.moveTo(s.x, 20);
-      ctx.lineTo(s.x, s.pipeEndY);
-      ctx.stroke();
-
-      // Nozzle tip
-      ctx.fillStyle = '#315952';
-      ctx.fillRect(s.x - 10, s.pipeEndY - 8, 20, 10);
-
-      // Valve wheel (interactive)
-      ctx.save();
-      ctx.translate(s.x, s.y);
-      if (isHover) {
-        ctx.shadowColor = '#58b4c9';
-        ctx.shadowBlur = 18;
-      }
-      ctx.fillStyle = s.rate === 0 ? '#5c4328' : s.rate === 1 ? '#4d8a7e' : '#58b4c9';
-      ctx.beginPath();
-      ctx.arc(0, 0, 26, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = isHover ? '#ffffff' : '#e0b364';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      // Valve spokes
-      const rot = s.rate * (Math.PI / 3);
-      ctx.rotate(rot);
-      ctx.strokeStyle = '#18120c';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(-18, 0);
-      ctx.lineTo(18, 0);
-      ctx.moveTo(0, -18);
-      ctx.lineTo(0, 18);
-      ctx.stroke();
-      ctx.restore();
-
-      // Label & status
-      ctx.fillStyle = '#f4ead8';
-      ctx.font = 'bold 11px Segoe UI, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(s.label, s.x, s.y - 36);
-      ctx.fillStyle = s.rate === 0 ? '#b8a88f' : '#58b4c9';
-      ctx.font = '10px Segoe UI, sans-serif';
-      ctx.fillText(s.rate === 0 ? 'OFF (click)' : s.rate === 1 ? 'SLOW' : 'FAST', s.x, s.y + 42);
-    }
-  }
-
-  function drawBasins() {
-    for (const b of level.basins) {
-      const drop = b.active ? 16 : 0;
-      const topY = b.y + drop;
-
-      // Suspension chains
-      ctx.strokeStyle = '#7a5724';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(b.x - b.w / 2 + 10, 220);
-      ctx.lineTo(b.x - b.w / 2 + 10, topY);
-      ctx.moveTo(b.x + b.w / 2 - 10, 220);
-      ctx.lineTo(b.x + b.w / 2 - 10, topY);
-      ctx.stroke();
-
-      // Basin glass/brass body
-      ctx.fillStyle = 'rgba(20, 32, 36, 0.85)';
-      ctx.fillRect(b.x - b.w / 2, topY, b.w, b.h);
-
-      // Water fill inside basin
-      const ratio = b.water / b.maxWater;
-      const fillH = Math.max(0, (b.h - 4) * ratio);
-      const wg = ctx.createLinearGradient(0, topY + b.h - fillH, 0, topY + b.h);
-      wg.addColorStop(0, '#72d1e6');
-      wg.addColorStop(1, '#2f7e91');
-      ctx.fillStyle = wg;
-      ctx.fillRect(b.x - b.w / 2 + 2, topY + b.h - 2 - fillH, b.w - 4, fillH);
-
-      // Threshold line
-      const thY = topY + b.h - 2 - (b.h - 4) * (b.threshold / b.maxWater);
-      ctx.strokeStyle = b.active ? '#f0c25c' : 'rgba(240, 194, 92, 0.45)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      ctx.moveTo(b.x - b.w / 2, thY);
-      ctx.lineTo(b.x + b.w / 2, thY);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Outer rim
-      ctx.strokeStyle = b.active ? '#58b4c9' : '#b88a44';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(b.x - b.w / 2, topY, b.w, b.h);
-
-      // Label
-      ctx.fillStyle = '#f4ead8';
-      ctx.font = 'bold 11px Segoe UI, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(b.label, b.x, topY + b.h + 16);
-      ctx.fillStyle = b.active ? '#72d1e6' : '#b8a88f';
-      ctx.font = '10px Segoe UI, sans-serif';
-      ctx.fillText(`${Math.round(b.water)}% ${b.active ? '• GATE OPEN' : ''}`, b.x, topY + b.h + 30);
-    }
-  }
-
-  function drawHoppers() {
-    for (const h of level.hoppers) {
-      ctx.save();
-      ctx.fillStyle = '#7a5724';
-      ctx.beginPath();
-      ctx.moveTo(h.x - 42, h.y - 30);
-      ctx.lineTo(h.x + 42, h.y - 30);
-      ctx.lineTo(h.x + 14, h.y + 28);
-      ctx.lineTo(h.x - 14, h.y + 28);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#e0b364';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      // Grain peek at top
-      ctx.fillStyle = '#f0c25c';
-      ctx.fillRect(h.x - 36, h.y - 35, 72, 6);
-
-      ctx.fillStyle = '#f4ead8';
-      ctx.font = 'bold 11px Segoe UI, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(h.label, h.x, h.y - 44);
-      ctx.restore();
-    }
-  }
-
-  function drawGates() {
-    for (const g of level.gates) {
-      const isHover = hoveredItem && hoveredItem.kind === 'gate' && hoveredItem.obj === g;
-      ctx.save();
-      ctx.translate(g.x, g.y);
-
-      if (g.type === 'auto') {
-        // Horizontal sliding brass gate
-        ctx.fillStyle = g.open ? '#4d8a7e' : '#8c3b2f';
-        ctx.fillRect(-30, -9, g.open ? 12 : 60, 18);
-        ctx.strokeStyle = g.open ? '#72d1e6' : '#e0b364';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(-30, -9, 60, 18);
-
-        ctx.fillStyle = g.open ? '#72d1e6' : '#e89588';
-        ctx.font = 'bold 10px Segoe UI, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(g.open ? 'OPEN' : 'LOCKED', 0, -16);
-      } else if (g.type === 'diverter') {
-        if (isHover) {
-          ctx.shadowColor = '#f0c25c';
-          ctx.shadowBlur = 16;
+        if (currentLevelIndex < 4) {
+          saveUnlocked(currentLevelIndex + 1);
+          mode = 'levelComplete';
+          document.getElementById('completeTitle').textContent = `Level ${currentLevelIndex + 1} Complete`;
+          document.getElementById('statGrain').textContent = String(stored);
+          document.getElementById('statTime').textContent = formatTime(elapsedTime);
+          const eff = Math.max(68, Math.min(99, Math.round(100 - waterUsed * 0.04)));
+          document.getElementById('statEff').textContent = `${eff}%`;
+          showOverlay(levelCompleteScreen);
+        } else {
+          mode = 'victory';
+          document.getElementById('vicGrain').textContent = String(totalGrainAllLevels);
+          document.getElementById('vicTime').textContent = formatTime(totalTimeAllLevels);
+          document.getElementById('vicRating').textContent =
+            totalTimeAllLevels < 110 ? 'Master Miller' : 'Keeper of the Weir';
+          showOverlay(victoryScreen);
         }
-        // Circular brass housing
-        ctx.fillStyle = '#3b2b1d';
+      }
+    }
+
+    // --- Rendering ---
+    function drawGear(cx, cy, outerR, teeth, angle, color, rimColor) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const step = (Math.PI * 2) / teeth;
+      for (let i = 0; i < teeth; i++) {
+        const a0 = i * step;
+        const a1 = a0 + step * 0.25;
+        const a2 = a0 + step * 0.55;
+        const a3 = a0 + step * 0.8;
+        const innerR = outerR - 8;
+        if (i === 0) ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+        else ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+        ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+        ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+        ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner spokes cutout ring
+      ctx.fillStyle = '#17110c';
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Spokes
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 5;
+      for (let i = 0; i < 4; i++) {
+        const sa = (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(sa) * outerR * 0.5, Math.sin(sa) * outerR * 0.5);
+        ctx.stroke();
+      }
+
+      // Center hub
+      ctx.fillStyle = rimColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawWaterwheel(cx, cy, r, angle) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+
+      // Outer wooden rim
+      ctx.strokeStyle = '#3d2a1b';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#6b4c30';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Paddles & spokes
+      const paddles = 12;
+      for (let i = 0; i < paddles; i++) {
+        const a = (i * Math.PI * 2) / paddles;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.strokeStyle = '#4a3320';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(r + 6, 0);
+        ctx.stroke();
+
+        ctx.fillStyle = '#5d4128';
+        ctx.fillRect(r - 4, -5, 16, 10);
+        ctx.restore();
+      }
+
+      // Brass axle
+      ctx.fillStyle = '#9c7336';
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBackgroundSilo(x, y, w, h, bandColor) {
+      // Cylindrical body with warm-to-cool shading
+      const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+      grad.addColorStop(0, '#1e1610');
+      grad.addColorStop(0.28, '#382a1e');
+      grad.addColorStop(0.6, '#2b2016');
+      grad.addColorStop(1, '#140e0a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+
+      // Conical roof
+      ctx.fillStyle = '#2c3d38';
+      ctx.beginPath();
+      ctx.moveTo(x - 10, y);
+      ctx.lineTo(x + w / 2, y - 42);
+      ctx.lineTo(x + w + 10, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(224, 179, 100, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Iron/brass hoop bands
+      ctx.fillStyle = bandColor;
+      for (let by = y + 28; by < y + h; by += 52) {
+        ctx.fillRect(x, by, w, 5);
+      }
+
+      // Vertical seam highlight
+      ctx.strokeStyle = 'rgba(255, 224, 160, 0.08)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.3, y);
+      ctx.lineTo(x + w * 0.3, y + h);
+      ctx.stroke();
+    }
+
+    function drawBackground() {
+      const t = performance.now() / 1000;
+
+      // 1. Deep stone-and-timber granary interior gradient
+      const bg = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+      bg.addColorStop(0, '#231a12');
+      bg.addColorStop(0.45, '#19120d');
+      bg.addColorStop(1, '#100b08');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      // 2. Arched clerestory windows glowing with golden-hour sky
+      const winPositions = [260, 600, 940];
+      for (const wx of winPositions) {
+        const wg = ctx.createLinearGradient(wx, 10, wx, 170);
+        wg.addColorStop(0, 'rgba(248, 206, 128, 0.28)');
+        wg.addColorStop(0.55, 'rgba(184, 138, 68, 0.12)');
+        wg.addColorStop(1, 'rgba(35, 26, 18, 0.02)');
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.arc(wx, 95, 58, Math.PI, 0);
+        ctx.lineTo(wx + 58, 175);
+        ctx.lineTo(wx - 58, 175);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(224, 179, 100, 0.22)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Window mullions
+        ctx.strokeStyle = 'rgba(24, 18, 12, 0.65)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(wx, 37);
+        ctx.lineTo(wx, 175);
+        ctx.moveTo(wx - 58, 105);
+        ctx.lineTo(wx + 58, 105);
+        ctx.stroke();
+      }
+
+      // 3. Large background grain silos (with ambient depth)
+      drawBackgroundSilo(130, 120, 118, 530, 'rgba(122, 87, 36, 0.45)');
+      drawBackgroundSilo(410, 90, 132, 560, 'rgba(77, 138, 126, 0.4)');
+      drawBackgroundSilo(660, 105, 126, 545, 'rgba(122, 87, 36, 0.45)');
+      drawBackgroundSilo(955, 125, 115, 525, 'rgba(77, 138, 126, 0.4)');
+
+      // 4. Animated background machinery (gears & waterwheel)
+      drawGear(335, 285, 42, 14, t * 0.28, '#382a1e', '#7a5724');
+      drawGear(388, 326, 28, 10, -t * 0.4, '#2d3f3b', '#5d9e90');
+      drawGear(865, 280, 44, 14, -t * 0.24, '#382a1e', '#7a5724');
+      drawGear(812, 322, 26, 9, t * 0.36, '#2d3f3b', '#5d9e90');
+
+      // Slow timber waterwheel in lower background
+      drawWaterwheel(120, 565, 68, t * 0.35);
+      drawWaterwheel(1080, 565, 62, -t * 0.32);
+
+      // 5. Mechanical verdigris copper pipes running across terraces
+      ctx.save();
+      ctx.strokeStyle = '#2d4f49';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(40, 175);
+      ctx.lineTo(1160, 175);
+      ctx.moveTo(40, 392);
+      ctx.lineTo(280, 392);
+      ctx.moveTo(920, 392);
+      ctx.lineTo(1160, 392);
+      ctx.stroke();
+
+      // Pipe flange highlights
+      ctx.fillStyle = '#4d8a7e';
+      for (let px = 120; px <= 1080; px += 160) {
+        ctx.fillRect(px - 3, 167, 6, 16);
+      }
+      ctx.restore();
+
+      // 6. Flowing water channels along the bottom terrace edge
+      const channelY = 636;
+      const wGrad = ctx.createLinearGradient(0, channelY, 0, channelY + 14);
+      wGrad.addColorStop(0, 'rgba(88, 180, 201, 0.55)');
+      wGrad.addColorStop(1, 'rgba(30, 82, 96, 0.85)');
+      ctx.fillStyle = wGrad;
+      ctx.fillRect(60, channelY, 1080, 14);
+
+      // Animated water ripples in the channel
+      ctx.strokeStyle = 'rgba(200, 244, 255, 0.45)';
+      ctx.lineWidth = 2;
+      const rippleOffset = (t * 65) % 80;
+      for (let rx = 60 + rippleOffset; rx < 1130; rx += 80) {
+        ctx.beginPath();
+        ctx.moveTo(rx, channelY + 4);
+        ctx.lineTo(rx + 26, channelY + 4);
+        ctx.moveTo(rx - 18, channelY + 9);
+        ctx.lineTo(rx + 8, channelY + 9);
+        ctx.stroke();
+      }
+
+      // 7. Diagonal volumetric sunbeams
+      ctx.save();
+      const beam = ctx.createLinearGradient(280, 0, 740, WORLD_H);
+      beam.addColorStop(0, 'rgba(245, 205, 128, 0.11)');
+      beam.addColorStop(0.55, 'rgba(240, 194, 92, 0.035)');
+      beam.addColorStop(1, 'rgba(240, 194, 92, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(200, 0);
+      ctx.lineTo(520, 0);
+      ctx.lineTo(940, WORLD_H);
+      ctx.lineTo(410, WORLD_H);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 8. Vertical structural timber pillars with shadow depth
+      [90, 320, 880, 1110].forEach(x => {
+        // Cast shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+        ctx.fillRect(x + 8, 0, 14, WORLD_H);
+        // Timber beam
+        const pGrad = ctx.createLinearGradient(x - 10, 0, x + 10, 0);
+        pGrad.addColorStop(0, '#1d140e');
+        pGrad.addColorStop(0.5, '#332418');
+        pGrad.addColorStop(1, '#16100b');
+        ctx.fillStyle = pGrad;
+        ctx.fillRect(x - 10, 0, 20, WORLD_H);
+        ctx.strokeStyle = 'rgba(224, 179, 100, 0.12)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - 10, 0, 20, WORLD_H);
+      });
+
+      // 9. Wooden terraced platforms with drop shadows and brass rails
+      for (const terr of level.terraces) {
+        // Ambient shadow beneath terrace
+        const sh = ctx.createLinearGradient(0, terr.y + terr.h, 0, terr.y + terr.h + 18);
+        sh.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
+        sh.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = sh;
+        ctx.fillRect(terr.x, terr.y + terr.h, terr.w, 18);
+
+        // Timber decking
+        const grad = ctx.createLinearGradient(0, terr.y, 0, terr.y + terr.h);
+        grad.addColorStop(0, '#5a412c');
+        grad.addColorStop(1, '#2b1e14');
+        ctx.fillStyle = grad;
+        ctx.fillRect(terr.x, terr.y, terr.w, terr.h);
+        ctx.strokeStyle = 'rgba(224, 179, 100, 0.32)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(terr.x, terr.y, terr.w, terr.h);
+      }
+
+      // 10. Floating golden dust motes
+      for (const d of dustMotes) {
+        ctx.fillStyle = `rgba(248, 224, 168, ${d.alpha})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawChutes() {
+      for (const c of level.chutes) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        // Outer timber rail
+        ctx.strokeStyle = '#3b291a';
+        ctx.lineWidth = 24;
+        ctx.beginPath();
+        ctx.moveTo(c.x1, c.y1);
+        ctx.lineTo(c.x2, c.y2);
+        ctx.stroke();
+        // Inner recessed channel
+        ctx.strokeStyle = '#1b130d';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(c.x1, c.y1);
+        ctx.lineTo(c.x2, c.y2);
+        ctx.stroke();
+        // Brass highlight edge
+        ctx.strokeStyle = 'rgba(224, 179, 100, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(c.x1, c.y1);
+        ctx.lineTo(c.x2, c.y2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawLinkages() {
+      // Draw iron linkage rods connecting each clepsydra basin to its auto gate
+      for (const b of level.basins) {
+        const g = level.gates.find(gt => gt.id === b.linkedGate);
+        if (!g) continue;
+        const drop = b.active ? 16 : 0;
+        ctx.save();
+        ctx.strokeStyle = b.active ? '#58b4c9' : 'rgba(184, 138, 68, 0.5)';
+        ctx.lineWidth = b.active ? 3 : 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y + drop + 22);
+        ctx.lineTo(b.x, g.y);
+        ctx.lineTo(g.x, g.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawSiphons() {
+      for (const s of level.siphons) {
+        const isHover = hoveredItem && hoveredItem.kind === 'siphon' && hoveredItem.obj === s;
+        // Overhead copper pipe
+        ctx.strokeStyle = '#4d8a7e';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(s.x, 20);
+        ctx.lineTo(s.x, s.pipeEndY);
+        ctx.stroke();
+
+        // Nozzle tip
+        ctx.fillStyle = '#315952';
+        ctx.fillRect(s.x - 10, s.pipeEndY - 8, 20, 10);
+
+        // Valve wheel (interactive)
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        if (isHover) {
+          ctx.shadowColor = '#58b4c9';
+          ctx.shadowBlur = 18;
+        }
+        ctx.fillStyle = s.rate === 0 ? '#5c4328' : s.rate === 1 ? '#4d8a7e' : '#58b4c9';
         ctx.beginPath();
         ctx.arc(0, 0, 26, 0, Math.PI * 2);
         ctx.fill();
@@ -1301,103 +1231,241 @@
         ctx.lineWidth = 3;
         ctx.stroke();
 
-        // Directional vane arrow
-        ctx.strokeStyle = '#f0c25c';
-        ctx.lineWidth = 5;
-        ctx.lineCap = 'round';
+        // Valve spokes
+        const rot = s.rate * (Math.PI / 3);
+        ctx.rotate(rot);
+        ctx.strokeStyle = '#18120c';
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(0, -12);
-        ctx.lineTo(g.dir * 16, 12);
+        ctx.moveTo(-18, 0);
+        ctx.lineTo(18, 0);
+        ctx.moveTo(0, -18);
+        ctx.lineTo(0, 18);
+        ctx.stroke();
+        ctx.restore();
+
+        // Label & status
+        ctx.fillStyle = '#f4ead8';
+        ctx.font = 'bold 11px Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(s.label, s.x, s.y - 36);
+        ctx.fillStyle = s.rate === 0 ? '#b8a88f' : '#58b4c9';
+        ctx.font = '10px Segoe UI, sans-serif';
+        ctx.fillText(s.rate === 0 ? 'OFF (click)' : s.rate === 1 ? 'SLOW' : 'FAST', s.x, s.y + 42);
+      }
+    }
+
+    function drawBasins() {
+      for (const b of level.basins) {
+        const drop = b.active ? 16 : 0;
+        const topY = b.y + drop;
+
+        // Suspension chains
+        ctx.strokeStyle = '#7a5724';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(b.x - b.w / 2 + 10, 220);
+        ctx.lineTo(b.x - b.w / 2 + 10, topY);
+        ctx.moveTo(b.x + b.w / 2 - 10, 220);
+        ctx.lineTo(b.x + b.w / 2 - 10, topY);
         ctx.stroke();
 
+        // Basin glass/brass body
+        ctx.fillStyle = 'rgba(20, 32, 36, 0.85)';
+        ctx.fillRect(b.x - b.w / 2, topY, b.w, b.h);
+
+        // Water fill inside basin
+        const ratio = b.water / b.maxWater;
+        const fillH = Math.max(0, (b.h - 4) * ratio);
+        const wg = ctx.createLinearGradient(0, topY + b.h - fillH, 0, topY + b.h);
+        wg.addColorStop(0, '#72d1e6');
+        wg.addColorStop(1, '#2f7e91');
+        ctx.fillStyle = wg;
+        ctx.fillRect(b.x - b.w / 2 + 2, topY + b.h - 2 - fillH, b.w - 4, fillH);
+
+        // Threshold line
+        const thY = topY + b.h - 2 - (b.h - 4) * (b.threshold / b.maxWater);
+        ctx.strokeStyle = b.active ? '#f0c25c' : 'rgba(240, 194, 92, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(b.x - b.w / 2, thY);
+        ctx.lineTo(b.x + b.w / 2, thY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Outer rim
+        ctx.strokeStyle = b.active ? '#58b4c9' : '#b88a44';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(b.x - b.w / 2, topY, b.w, b.h);
+
+        // Label
         ctx.fillStyle = '#f4ead8';
-        ctx.font = 'bold 10px Segoe UI, sans-serif';
+        ctx.font = 'bold 11px Segoe UI, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(g.dir < 0 ? '← LEFT' : 'RIGHT →', 0, 42);
+        ctx.fillText(b.label, b.x, topY + b.h + 16);
+        ctx.fillStyle = b.active ? '#72d1e6' : '#b8a88f';
+        ctx.font = '10px Segoe UI, sans-serif';
+        ctx.fillText(`${Math.round(b.water)}% ${b.active ? '• GATE OPEN' : ''}`, b.x, topY + b.h + 30);
       }
+    }
+
+    function drawHoppers() {
+      for (const h of level.hoppers) {
+        ctx.save();
+        ctx.fillStyle = '#7a5724';
+        ctx.beginPath();
+        ctx.moveTo(h.x - 42, h.y - 30);
+        ctx.lineTo(h.x + 42, h.y - 30);
+        ctx.lineTo(h.x + 14, h.y + 28);
+        ctx.lineTo(h.x - 14, h.y + 28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#e0b364';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Grain peek at top
+        ctx.fillStyle = '#f0c25c';
+        ctx.fillRect(h.x - 36, h.y - 35, 72, 6);
+
+        ctx.fillStyle = '#f4ead8';
+        ctx.font = 'bold 11px Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(h.label, h.x, h.y - 44);
+        ctx.restore();
+      }
+    }
+
+    function drawGates() {
+      for (const g of level.gates) {
+        const isHover = hoveredItem && hoveredItem.kind === 'gate' && hoveredItem.obj === g;
+        ctx.save();
+        ctx.translate(g.x, g.y);
+
+        if (g.type === 'auto') {
+          // Horizontal sliding brass gate
+          ctx.fillStyle = g.open ? '#4d8a7e' : '#8c3b2f';
+          ctx.fillRect(-30, -9, g.open ? 12 : 60, 18);
+          ctx.strokeStyle = g.open ? '#72d1e6' : '#e0b364';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-30, -9, 60, 18);
+
+          ctx.fillStyle = g.open ? '#72d1e6' : '#e89588';
+          ctx.font = 'bold 10px Segoe UI, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(g.open ? 'OPEN' : 'LOCKED', 0, -16);
+        } else if (g.type === 'diverter') {
+          if (isHover) {
+            ctx.shadowColor = '#f0c25c';
+            ctx.shadowBlur = 16;
+          }
+          // Circular brass housing
+          ctx.fillStyle = '#3b2b1d';
+          ctx.beginPath();
+          ctx.arc(0, 0, 26, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = isHover ? '#ffffff' : '#e0b364';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          // Directional vane arrow
+          ctx.strokeStyle = '#f0c25c';
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, -12);
+          ctx.lineTo(g.dir * 16, 12);
+          ctx.stroke();
+
+          ctx.fillStyle = '#f4ead8';
+          ctx.font = 'bold 10px Segoe UI, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(g.dir < 0 ? '← LEFT' : 'RIGHT →', 0, 42);
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawSilos() {
+      for (const s of level.silos) {
+        const ratio = Math.min(1, s.count / s.target);
+        const isFull = s.count >= s.target;
+
+        // Silo chamber
+        ctx.fillStyle = 'rgba(20, 15, 11, 0.9)';
+        ctx.fillRect(s.x, s.y, s.w, s.h);
+
+        // Grain pile inside silo
+        const fillH = Math.max(0, (s.h - 4) * ratio);
+        const gg = ctx.createLinearGradient(0, s.y + s.h - fillH, 0, s.y + s.h);
+        gg.addColorStop(0, '#f8d57e');
+        gg.addColorStop(1, '#c98e2d');
+        ctx.fillStyle = gg;
+        ctx.fillRect(s.x + 2, s.y + s.h - 2 - fillH, s.w - 4, fillH);
+
+        // Frame
+        ctx.strokeStyle = isFull ? '#f0c25c' : '#8a6633';
+        ctx.lineWidth = isFull ? 4 : 3;
+        ctx.strokeRect(s.x, s.y, s.w, s.h);
+
+        // Text gauge
+        ctx.fillStyle = '#f4ead8';
+        ctx.font = 'bold 13px Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(s.label, s.x + s.w / 2, s.y + s.h / 2 - 4);
+        ctx.fillStyle = isFull ? '#fff3c4' : '#f0c25c';
+        ctx.font = 'bold 14px Segoe UI, sans-serif';
+        ctx.fillText(`${Math.min(s.count, s.target)} / ${s.target}`, s.x + s.w / 2, s.y + s.h / 2 + 16);
+      }
+    }
+
+    function drawParticles() {
+      for (const p of particles) {
+        if (p.kind === 'water') {
+          ctx.fillStyle = '#72d1e6';
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, p.r * 0.78, p.r * 1.15, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.kind === 'grain') {
+          ctx.fillStyle = '#f0c25c';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function render() {
+      ctx.save();
+      ctx.fillStyle = '#0e0a07';
+      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+      ctx.translate(viewOffsetX, viewOffsetY);
+      ctx.scale(viewScale, viewScale);
+
+      drawBackground();
+      drawLinkages();
+      drawChutes();
+      drawHoppers();
+      drawBasins();
+      drawSiphons();
+      drawGates();
+      drawSilos();
+      drawParticles();
+
       ctx.restore();
     }
-  }
 
-  function drawSilos() {
-    for (const s of level.silos) {
-      const ratio = Math.min(1, s.count / s.target);
-      const isFull = s.count >= s.target;
+    // --- Main Loop ---
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
 
-      // Silo chamber
-      ctx.fillStyle = 'rgba(20, 15, 11, 0.9)';
-      ctx.fillRect(s.x, s.y, s.w, s.h);
-
-      // Grain pile inside silo
-      const fillH = Math.max(0, (s.h - 4) * ratio);
-      const gg = ctx.createLinearGradient(0, s.y + s.h - fillH, 0, s.y + s.h);
-      gg.addColorStop(0, '#f8d57e');
-      gg.addColorStop(1, '#c98e2d');
-      ctx.fillStyle = gg;
-      ctx.fillRect(s.x + 2, s.y + s.h - 2 - fillH, s.w - 4, fillH);
-
-      // Frame
-      ctx.strokeStyle = isFull ? '#f0c25c' : '#8a6633';
-      ctx.lineWidth = isFull ? 4 : 3;
-      ctx.strokeRect(s.x, s.y, s.w, s.h);
-
-      // Text gauge
-      ctx.fillStyle = '#f4ead8';
-      ctx.font = 'bold 13px Segoe UI, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(s.label, s.x + s.w / 2, s.y + s.h / 2 - 4);
-      ctx.fillStyle = isFull ? '#fff3c4' : '#f0c25c';
-      ctx.font = 'bold 14px Segoe UI, sans-serif';
-      ctx.fillText(`${Math.min(s.count, s.target)} / ${s.target}`, s.x + s.w / 2, s.y + s.h / 2 + 16);
+      updateSimulation(dt);
+      render();
+      requestAnimationFrame(loop);
     }
-  }
-
-  function drawParticles() {
-    for (const p of particles) {
-      if (p.kind === 'water') {
-        ctx.fillStyle = '#72d1e6';
-        ctx.beginPath();
-        ctx.ellipse(p.x, p.y, p.r * 0.78, p.r * 1.15, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (p.kind === 'grain') {
-        ctx.fillStyle = '#f0c25c';
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
-  function render() {
-    ctx.save();
-    ctx.fillStyle = '#0e0a07';
-    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
-
-    ctx.translate(viewOffsetX, viewOffsetY);
-    ctx.scale(viewScale, viewScale);
-
-    drawBackground();
-    drawLinkages();
-    drawChutes();
-    drawHoppers();
-    drawBasins();
-    drawSiphons();
-    drawGates();
-    drawSilos();
-    drawParticles();
-
-    ctx.restore();
-  }
-
-  // --- Main Loop ---
-  let lastTime = performance.now();
-  function loop(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
-    lastTime = now;
-
-    updateSimulation(dt);
-    render();
     requestAnimationFrame(loop);
-  }
-  requestAnimationFrame(loop);
-})();
+  }) ();
