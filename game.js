@@ -35,6 +35,7 @@
   const btnSpeed = document.getElementById('btnSpeed');
   const btnMute = document.getElementById('btnMute');
   const btnStartSound = document.getElementById('btnStartSound');
+  const btnPauseSound = document.getElementById('btnPauseSound');
   const btnReset = document.getElementById('btnReset');
   const btnHelpInGame = document.getElementById('btnHelpInGame');
   const btnPause = document.getElementById('btnPause');
@@ -673,9 +674,9 @@
   });
   function syncSoundButtons() {
     btnMute.textContent = sound.muted ? '🔇' : '🔊';
-    if (btnStartSound) {
-      btnStartSound.textContent = sound.muted ? '🔇 Sound: Off' : '🔊 Sound: On';
-    }
+    const label = sound.muted ? '🔇 Sound: Off' : '🔊 Sound: On';
+    if (btnStartSound) btnStartSound.textContent = label;
+    if (btnPauseSound) btnPauseSound.textContent = label;
   }
   btnMute.addEventListener('click', () => {
     sound.setMuted(!sound.muted);
@@ -683,6 +684,13 @@
   });
   if (btnStartSound) {
     btnStartSound.addEventListener('click', () => {
+      sound.setMuted(!sound.muted);
+      if (!sound.muted) sound.playGate();
+      syncSoundButtons();
+    });
+  }
+  if (btnPauseSound) {
+    btnPauseSound.addEventListener('click', () => {
       sound.setMuted(!sound.muted);
       if (!sound.muted) sound.playGate();
       syncSoundButtons();
@@ -1875,8 +1883,10 @@
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      updateSimulation(dt);
-      render();
+      if (mode !== 'paused') {
+        updateSimulation(dt);
+        render();
+      }
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
