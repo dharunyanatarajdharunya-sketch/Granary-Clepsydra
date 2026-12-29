@@ -12,6 +12,7 @@
   const hud = document.getElementById('hud');
   const hudLevel = document.getElementById('hudLevel');
   const hudGrain = document.getElementById('hudGrain');
+  const hudMoves = document.getElementById('hudMoves');
   const hudTimer = document.getElementById('hudTimer');
   const hudStatusText = document.getElementById('hudStatusText');
 
@@ -385,6 +386,8 @@
   let level = createLevel1();
   let speedMult = 1;
   let elapsedTime = 0;
+  let movesLeft = 14;
+  let maxMoves = 14;
   let totalTimeAllLevels = 0;
   let totalGrainAllLevels = 0;
   let waterUsed = 0;
@@ -504,6 +507,9 @@
     particles = [];
     elapsedTime = 0;
     waterUsed = 0;
+    maxMoves = index === 0 ? 14 : 20 + (index - 1) * 4;
+    movesLeft = maxMoves;
+    level.basins.forEach(b => { b.exactRefunded = false; });
     hoveredItem = null;
     updateHUD();
     hudStatusText.textContent = level.hint;
@@ -552,6 +558,10 @@
     const stored = level.silos.reduce((sum, s) => sum + Math.min(s.count, s.target), 0);
     const target = level.silos.reduce((sum, s) => sum + s.target, 0);
     hudGrain.textContent = `${stored} / ${target}`;
+    if (hudMoves) {
+      hudMoves.textContent = `${movesLeft} / ${maxMoves}`;
+      hudMoves.style.color = movesLeft <= 3 ? '#ff8a70' : '#f4ead8';
+    }
     hudTimer.textContent = formatTime(elapsedTime);
   }
 
@@ -591,6 +601,14 @@
     const p = clientToWorld(e.clientX, e.clientY);
     const hit = findInteractive(p.x, p.y);
     if (!hit) return;
+
+    if (movesLeft <= 0) {
+      hudStatusText.textContent = 'No moves remaining! Press ↻ to restart the level.';
+      sound.playGate();
+      return;
+    }
+
+    movesLeft = Math.max(0, movesLeft - 1);
 
     if (hit.kind === 'siphon') {
       hit.obj.rate = (hit.obj.rate + 1) % 3;
@@ -764,13 +782,24 @@
       }
     }
 
-    // 2. Basins drain gently and update linked auto gates
+    // 2. Basins drain gently, update linked auto gates, and refund 1 move ONLY on exact water-level match
     for (const b of level.basins) {
       b.water = Math.max(0, b.water - b.drainRate * simDt);
       const wasActive = b.active;
       b.active = b.water >= b.threshold;
       if (b.active !== wasActive) {
         sound.playGate();
+      }
+      // Strict exact-match check (within ±1.5% of target threshold)
+      if (Math.abs(b.water - b.threshold) <= 1.5) {
+        if (!b.exactRefunded) {
+          b.exactRefunded = true;
+          movesLeft += 1;
+          sound.playGrainChime();
+          hudStatusText.textContent = `Exact water-level match on ${b.label}! +1 move refunded.`;
+        }
+      } else if (Math.abs(b.water - b.threshold) > 6) {
+        b.exactRefunded = false;
       }
       const gate = level.gates.find(g => g.id === b.linkedGate);
       if (gate) {
