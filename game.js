@@ -16,12 +16,17 @@
   const hudStatusText = document.getElementById('hudStatusText');
 
   const startScreen = document.getElementById('startScreen');
+  const levelSelectScreen = document.getElementById('levelSelectScreen');
   const instructionsScreen = document.getElementById('instructionsScreen');
   const pauseScreen = document.getElementById('pauseScreen');
   const levelCompleteScreen = document.getElementById('levelCompleteScreen');
   const victoryScreen = document.getElementById('victoryScreen');
 
   const btnPlay = document.getElementById('btnPlay');
+  const btnOpenLevels = document.getElementById('btnOpenLevels');
+  const btnCloseLevels = document.getElementById('btnCloseLevels');
+  const btnStartCardL1 = document.getElementById('btnStartCardL1');
+  const btnStartCardL2 = document.getElementById('btnStartCardL2');
   const btnInstructions = document.getElementById('btnInstructions');
   const btnCloseInstructions = document.getElementById('btnCloseInstructions');
   const btnSelectL1 = document.getElementById('btnSelectL1');
@@ -386,8 +391,8 @@
   }
 
   function showOverlay(el) {
-    [startScreen, instructionsScreen, pauseScreen, levelCompleteScreen, victoryScreen].forEach(s => {
-      s.classList.add('hidden');
+    [startScreen, levelSelectScreen, instructionsScreen, pauseScreen, levelCompleteScreen, victoryScreen].forEach(s => {
+      if (s) s.classList.add('hidden');
     });
     if (el) el.classList.remove('hidden');
   }
@@ -479,6 +484,10 @@
   });
 
   btnPlay.addEventListener('click', () => startGame(selectedStartLevel));
+  btnOpenLevels.addEventListener('click', () => showOverlay(levelSelectScreen));
+  btnCloseLevels.addEventListener('click', () => showOverlay(startScreen));
+  btnStartCardL1.addEventListener('click', () => startGame(0));
+  btnStartCardL2.addEventListener('click', () => startGame(1));
   btnInstructions.addEventListener('click', () => showOverlay(instructionsScreen));
   btnCloseInstructions.addEventListener('click', () => {
     if (mode === 'playing') {

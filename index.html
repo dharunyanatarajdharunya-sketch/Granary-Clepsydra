@@ -52,14 +52,40 @@
 
         <div class="btn-row">
           <button id="btnPlay" class="btn btn-primary">Start Game</button>
+          <button id="btnOpenLevels" class="btn btn-secondary">Level Selection</button>
           <button id="btnInstructions" class="btn btn-secondary">Instructions</button>
           <button id="btnStartSound" class="btn btn-secondary" title="Toggle sound">🔊 Sound: On</button>
         </div>
 
         <div class="level-select">
-          <span class="level-select-label">Level Selection:</span>
+          <span class="level-select-label">Quick Select:</span>
           <button id="btnSelectL1" class="chip active">Level 1: Upper Terrace</button>
           <button id="btnSelectL2" class="chip">Level 2: Twin Clepsydra</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Selection Overlay -->
+    <div id="levelSelectScreen" class="overlay hidden">
+      <div class="panel modal-panel">
+        <div class="eyebrow">CHOOSE YOUR TERRACE</div>
+        <h2>Level Selection</h2>
+        <div class="level-cards">
+          <div class="level-card" id="cardL1">
+            <div class="level-card-badge">TERRACE I</div>
+            <h3>Upper Terrace</h3>
+            <p>1 water-drip siphon, 1 counterweight basin, 1 brass diverter vane, and 2 target silos.</p>
+            <button id="btnStartCardL1" class="btn btn-primary">Play Level 1</button>
+          </div>
+          <div class="level-card" id="cardL2">
+            <div class="level-card-badge">TERRACE II</div>
+            <h3>Twin Clepsydra</h3>
+            <p>2 independent siphons, 2 counterweight basins, 2 diverter vanes, and 3 target silos.</p>
+            <button id="btnStartCardL2" class="btn btn-primary">Play Level 2</button>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btnCloseLevels" class="btn btn-ghost">Back to Menu</button>
         </div>
       </div>
     </div>
