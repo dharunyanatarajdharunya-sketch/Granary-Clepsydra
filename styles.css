@@ -149,6 +149,13 @@ html, body {
   padding: 20px;
   z-index: 20;
   backdrop-filter: blur(4px);
+  opacity: 1;
+  transition: opacity 0.4s ease;
+}
+
+.overlay.fade-out {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .panel {
@@ -341,10 +348,40 @@ h2 {
 }
 
 .btn-primary {
-  background: linear-gradient(180deg, #d8a448, #9c6f26);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #e5b357, #9c6f26);
   color: #16100a;
-  border-color: #f0ca78;
-  box-shadow: 0 6px 20px rgba(216, 164, 72, 0.28);
+  border-color: #f6d584;
+  box-shadow: 0 6px 20px rgba(216, 164, 72, 0.32), 0 0 0 0 rgba(246, 213, 132, 0.45);
+  transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.btn-primary::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(105deg, transparent, rgba(255, 248, 220, 0.5), transparent);
+  transform: skewX(-18deg);
+  transition: left 0.45s ease;
+}
+
+.btn-primary:hover {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.1);
+  border-color: #fff0b8;
+  box-shadow: 0 8px 26px rgba(240, 194, 92, 0.48), 0 0 18px rgba(246, 213, 132, 0.55);
+}
+
+.btn-primary:hover::after {
+  left: 140%;
+}
+
+.btn-primary:active {
+  transform: translateY(0) scale(0.99);
 }
 
 .btn-secondary {

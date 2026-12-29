@@ -97,6 +97,23 @@
       osc.start(now);
       osc.stop(now + 0.15);
     }
+    playStart() {
+      const c = this.ensure();
+      if (!c) return;
+      const now = c.currentTime;
+      [330, 440, 659.25].forEach((freq, i) => {
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + i * 0.06);
+        gain.gain.setValueAtTime(0.075, now + i * 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.28);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now + i * 0.06);
+        osc.stop(now + i * 0.06 + 0.3);
+      });
+    }
     playGrainChime() {
       const c = this.ensure();
       if (!c) return;
@@ -398,13 +415,27 @@
   }
 
   function startGame(index) {
+    sound.playStart();
     totalTimeAllLevels = 0;
     totalGrainAllLevels = 0;
     loadLevel(index);
-    mode = 'playing';
-    showOverlay(null);
-    hud.classList.remove('hidden');
-    sound.ensure();
+
+    const activeOverlay = [startScreen, levelSelectScreen].find(
+      el => el && !el.classList.contains('hidden')
+    );
+    if (activeOverlay) {
+      activeOverlay.classList.add('fade-out');
+      setTimeout(() => {
+        activeOverlay.classList.remove('fade-out');
+        mode = 'playing';
+        showOverlay(null);
+        hud.classList.remove('hidden');
+      }, 360);
+    } else {
+      mode = 'playing';
+      showOverlay(null);
+      hud.classList.remove('hidden');
+    }
   }
 
   function formatTime(sec) {
