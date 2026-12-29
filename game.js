@@ -1031,8 +1031,119 @@
       ctx.stroke();
     }
 
+    function drawWaterClock(t, flowFactor) {
+      const cx = WORLD_W / 2;
+      const topY = 48;
+      const topW = 84;
+      const topH = 56;
+      const botY = 236;
+      const botW = 92;
+      const botH = 112;
+
+      // 60-second cycle representing the passage of time
+      const cycleSec = mode === 'playing' ? elapsedTime : t;
+      const progress = (cycleSec % 60) / 60; // 0 -> 1
+
+      ctx.save();
+      // Connecting brass mounting frame
+      ctx.strokeStyle = 'rgba(184, 138, 68, 0.28)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(cx - 56, topY - 8, 112, botY + botH - topY + 20);
+
+      // Vertical copper pipe between upper and lower vessels
+      ctx.strokeStyle = '#2d4f49';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(cx, topY + topH);
+      ctx.lineTo(cx, botY + 8);
+      ctx.stroke();
+
+      // Animated water stream pulses flowing down the pipe
+      const streamSpeed = 55 + flowFactor * 35;
+      const pulseY = (t * streamSpeed) % (botY - (topY + topH));
+      ctx.fillStyle = 'rgba(130, 226, 248, 0.72)';
+      for (let i = 0; i < 3; i++) {
+        const py = topY + topH + ((pulseY + i * 42) % (botY - (topY + topH)));
+        ctx.beginPath();
+        ctx.ellipse(cx, py, 2.5, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Upper reservoir vessel (draining slowly)
+      const upFill = Math.max(0.08, 1 - progress);
+      ctx.fillStyle = 'rgba(16, 26, 30, 0.55)';
+      ctx.fillRect(cx - topW / 2, topY, topW, topH);
+      const upH = (topH - 4) * upFill;
+      const upGrad = ctx.createLinearGradient(0, topY + topH - upH, 0, topY + topH);
+      upGrad.addColorStop(0, 'rgba(120, 218, 240, 0.65)');
+      upGrad.addColorStop(1, 'rgba(38, 112, 130, 0.78)');
+      ctx.fillStyle = upGrad;
+      ctx.fillRect(cx - topW / 2 + 2, topY + topH - 2 - upH, topW - 4, upH);
+      ctx.strokeStyle = 'rgba(224, 179, 100, 0.45)';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(cx - topW / 2, topY, topW, topH);
+
+      // Lower graduated vessel (filling with time)
+      const lowFill = Math.max(0.06, progress);
+      ctx.fillStyle = 'rgba(16, 26, 30, 0.6)';
+      ctx.fillRect(cx - botW / 2, botY, botW, botH);
+      const lowH = (botH - 4) * lowFill;
+      const lowGrad = ctx.createLinearGradient(0, botY + botH - lowH, 0, botY + botH);
+      lowGrad.addColorStop(0, 'rgba(138, 232, 250, 0.75)');
+      lowGrad.addColorStop(1, 'rgba(30, 92, 110, 0.88)');
+      ctx.fillStyle = lowGrad;
+      ctx.fillRect(cx - botW / 2 + 2, botY + botH - 2 - lowH, botW - 4, lowH);
+
+      // Surface wave shimmer on lower vessel
+      const surfY = botY + botH - 2 - lowH;
+      ctx.strokeStyle = 'rgba(220, 250, 255, 0.7)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - botW / 2 + 4, surfY);
+      ctx.lineTo(cx + botW / 2 - 4, surfY);
+      ctx.stroke();
+
+      // Vessel rim
+      ctx.strokeStyle = 'rgba(224, 179, 100, 0.5)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(cx - botW / 2, botY, botW, botH);
+
+      // Roman numeral time graduations on right side
+      const marks = ['XII', 'IX', 'VI', 'III'];
+      ctx.fillStyle = 'rgba(240, 210, 145, 0.55)';
+      ctx.font = 'bold 9px Georgia, serif';
+      ctx.textAlign = 'left';
+      marks.forEach((lbl, idx) => {
+        const my = botY + 14 + idx * ((botH - 24) / 3);
+        ctx.fillRect(cx + botW / 2 - 8, my - 1, 8, 1.5);
+        ctx.fillText(lbl, cx + botW / 2 + 6, my + 2);
+      });
+
+      // Floating brass pointer following water level
+      ctx.fillStyle = '#f0c25c';
+      ctx.beginPath();
+      ctx.moveTo(cx - botW / 2 - 10, surfY - 5);
+      ctx.lineTo(cx - botW / 2 - 1, surfY);
+      ctx.lineTo(cx - botW / 2 - 10, surfY + 5);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
     function drawBackground() {
       const t = performance.now() / 1000;
+
+      // Water system flow factor controls gear & waterwheel rotation speed
+      const siphonPower = level && level.siphons
+        ? level.siphons.reduce((sum, s) => sum + s.rate, 0)
+        : 0;
+      const activeBasins = level && level.basins
+        ? level.basins.filter(b => b.active).length
+        : 0;
+      const flowFactor = mode === 'playing'
+        ? 0.35 + siphonPower * 0.55 + activeBasins * 0.45
+        : 0.9;
 
       // 1. Deep stone-and-timber granary interior gradient
       const bg = ctx.createLinearGradient(0, 0, 0, WORLD_H);
@@ -1077,15 +1188,19 @@
       drawBackgroundSilo(660, 105, 126, 545, 'rgba(122, 87, 36, 0.45)');
       drawBackgroundSilo(955, 125, 115, 525, 'rgba(77, 138, 126, 0.4)');
 
-      // 4. Animated background machinery (gears & waterwheel)
-      drawGear(335, 285, 42, 14, t * 0.28, '#382a1e', '#7a5724');
-      drawGear(388, 326, 28, 10, -t * 0.4, '#2d3f3b', '#5d9e90');
-      drawGear(865, 280, 44, 14, -t * 0.24, '#382a1e', '#7a5724');
-      drawGear(812, 322, 26, 9, t * 0.36, '#2d3f3b', '#5d9e90');
+      // 4. Animated ancient water clock in the center background
+      drawWaterClock(t, flowFactor);
 
-      // Slow timber waterwheel in lower background
-      drawWaterwheel(120, 565, 68, t * 0.35);
-      drawWaterwheel(1080, 565, 62, -t * 0.32);
+      // 5. Animated background machinery (gears & waterwheel respond to water flow)
+      const gearT = t * flowFactor;
+      drawGear(335, 285, 42, 14, gearT * 0.42, '#382a1e', '#7a5724');
+      drawGear(388, 326, 28, 10, -gearT * 0.6, '#2d3f3b', '#5d9e90');
+      drawGear(865, 280, 44, 14, -gearT * 0.36, '#382a1e', '#7a5724');
+      drawGear(812, 322, 26, 9, gearT * 0.54, '#2d3f3b', '#5d9e90');
+
+      // Slow timber waterwheels in lower background
+      drawWaterwheel(120, 565, 68, gearT * 0.48);
+      drawWaterwheel(1080, 565, 62, -gearT * 0.44);
 
       // 5. Mechanical verdigris copper pipes running across terraces
       ctx.save();
