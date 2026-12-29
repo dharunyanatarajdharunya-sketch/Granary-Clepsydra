@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1315: Granary Clepsydra</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD (shown during active gameplay) -->
+    <div id="hud" class="hidden">
+      <div class="hud-left">
+        <div class="hud-badge">
+          <span class="hud-label">LEVEL</span>
+          <span id="hudLevel" class="hud-value">I</span>
+        </div>
+        <div class="hud-badge">
+          <span class="hud-label">GRAIN</span>
+          <span id="hudGrain" class="hud-value">0 / 90</span>
+        </div>
+        <div class="hud-badge">
+          <span class="hud-label">CYCLE</span>
+          <span id="hudTimer" class="hud-value">00:00</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div id="hudStatusText" class="hud-status">Open the upper siphon to prime the clepsydra</div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btnSpeed" class="hud-btn" title="Toggle simulation speed">1×</button>
+        <button id="btnMute" class="hud-btn" title="Toggle sound">🔊</button>
+        <button id="btnReset" class="hud-btn" title="Reset level">↻</button>
+        <button id="btnHelpInGame" class="hud-btn" title="Instructions">?</button>
+        <button id="btnPause" class="hud-btn" title="Pause / Menu">☰</button>
+      </div>
+    </div>
+
+    <!-- Start Screen Overlay -->
+    <div id="startScreen" class="overlay">
+      <div class="panel hero-panel">
+        <div class="eyebrow">TERRACED HYDRAULIC SIMULATION • 1315</div>
+        <h1 class="title">G1315:<br /><span>Granary Clepsydra</span></h1>
+        <p class="subtitle">
+          Direct water-drip siphons into counterweight basins, toggle brass mechanical gates,
+          and route golden grain through terraced silo chutes before the harvest runs dry.
+        </p>
+
+        <div class="btn-row">
+          <button id="btnPlay" class="btn btn-primary">Begin Simulation</button>
+          <button id="btnInstructions" class="btn btn-secondary">Instructions</button>
+        </div>
+
+        <div class="level-select">
+          <span class="level-select-label">Select Terrace:</span>
+          <button id="btnSelectL1" class="chip active">Level 1: Upper Terrace</button>
+          <button id="btnSelectL2" class="chip">Level 2: Twin Clepsydra</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Instructions Overlay -->
+    <div id="instructionsScreen" class="overlay hidden">
+      <div class="panel modal-panel">
+        <div class="eyebrow">FIELD MANUAL</div>
+        <h2>How to Operate the Clepsydra</h2>
+        <div class="manual-grid">
+          <div class="manual-item">
+            <div class="icon-box water-icon">💧</div>
+            <div>
+              <h3>Water-Drip Siphons</h3>
+              <p>Click a copper <strong>Siphon Valve</strong> to adjust its drip rate (Off / Slow / Fast). Water falls into the hanging clepsydra basin below.</p>
+            </div>
+          </div>
+          <div class="manual-item">
+            <div class="icon-box basin-icon">⚖</div>
+            <div>
+              <h3>Clepsydra Basins</h3>
+              <p>As water fills a counterweight basin, it drops and automatically pulls its <strong>linked brass gate</strong> open via iron rods.</p>
+            </div>
+          </div>
+          <div class="manual-item">
+            <div class="icon-box gate-icon">⛭</div>
+            <div>
+              <h3>Mechanical Gates</h3>
+              <p>Click any brass <strong>Manual Gate</strong> or <strong>Diverter Vane</strong> to swing it between paths and balance grain across all silos.</p>
+            </div>
+          </div>
+          <div class="manual-item">
+            <div class="icon-box silo-icon">▤</div>
+            <div>
+              <h3>Target Silos &amp; Chutes</h3>
+              <p>Grain slides down timber <strong>Silo Chutes</strong> into the target silos at the bottom terrace. Fill <strong>every silo</strong> to 100% to complete the level.</p>
+            </div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btnCloseInstructions" class="btn btn-primary">Return</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pauseScreen" class="overlay hidden">
+      <div class="panel compact-panel">
+        <div class="eyebrow">SIMULATION PAUSED</div>
+        <h2>Granary Suspended</h2>
+        <div class="btn-col">
+          <button id="btnResume" class="btn btn-primary">Resume</button>
+          <button id="btnPauseReset" class="btn btn-secondary">Restart Level</button>
+          <button id="btnBackToTitle" class="btn btn-ghost">Return to Title</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Complete Overlay -->
+    <div id="levelCompleteScreen" class="overlay hidden">
+      <div class="panel compact-panel">
+        <div class="eyebrow" id="completeEyebrow">TERRACE BALANCED</div>
+        <h2 id="completeTitle">Level 1 Complete</h2>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">GRAIN STORED</span>
+            <span id="statGrain" class="stat-value">90</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">ELAPSED TIME</span>
+            <span id="statTime" class="stat-value">00:42</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">WATER EFFICIENCY</span>
+            <span id="statEff" class="stat-value">94%</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btnNextLevel" class="btn btn-primary">Next Terrace</button>
+          <button id="btnReplayLevel" class="btn btn-secondary">Replay</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Final Completion Screen -->
+    <div id="victoryScreen" class="overlay hidden">
+      <div class="panel hero-panel">
+        <div class="eyebrow">ARCHIVE RECORDED • HARVEST SECURED</div>
+        <h1 class="title">Clepsydra <span>Complete</span></h1>
+        <p class="subtitle">
+          Both terraced grain elevators have been calibrated and every granary silo stands full.
+          The water-drip clockwork hums steadily beneath the rafters.
+        </p>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">TOTAL GRAIN</span>
+            <span id="vicGrain" class="stat-value">210</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">TOTAL TIME</span>
+            <span id="vicTime" class="stat-value">01:45</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">RATING</span>
+            <span id="vicRating" class="stat-value">Master Miller</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btnPlayAgain" class="btn btn-primary">Play Again</button>
+          <button id="btnVictoryTitle" class="btn btn-secondary">Title Screen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
