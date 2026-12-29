@@ -29,6 +29,7 @@
 
   const btnSpeed = document.getElementById('btnSpeed');
   const btnMute = document.getElementById('btnMute');
+  const btnStartSound = document.getElementById('btnStartSound');
   const btnReset = document.getElementById('btnReset');
   const btnHelpInGame = document.getElementById('btnHelpInGame');
   const btnPause = document.getElementById('btnPause');
@@ -492,10 +493,23 @@
     speedMult = speedMult === 1 ? 2 : 1;
     btnSpeed.textContent = `${speedMult}×`;
   });
+  function syncSoundButtons() {
+    btnMute.textContent = sound.muted ? '🔇' : '🔊';
+    if (btnStartSound) {
+      btnStartSound.textContent = sound.muted ? '🔇 Sound: Off' : '🔊 Sound: On';
+    }
+  }
   btnMute.addEventListener('click', () => {
     sound.muted = !sound.muted;
-    btnMute.textContent = sound.muted ? '🔇' : '🔊';
+    syncSoundButtons();
   });
+  if (btnStartSound) {
+    btnStartSound.addEventListener('click', () => {
+      sound.muted = !sound.muted;
+      if (!sound.muted) sound.playGate();
+      syncSoundButtons();
+    });
+  }
   btnReset.addEventListener('click', () => loadLevel(currentLevelIndex));
   btnPause.addEventListener('click', () => {
     if (mode === 'playing') {
@@ -543,6 +557,30 @@
       d.y += d.vy * dt;
       if (d.x > WORLD_W) d.x = -10;
       if (d.y > WORLD_H) d.y = -10;
+    }
+
+    // Animated water drops on the start screen background
+    if (mode === 'start') {
+      if (Math.random() < dt * 7.5) {
+        const dropX = [210, 420, 780, 990][Math.floor(Math.random() * 4)];
+        particles.push({
+          kind: 'water',
+          x: dropX + (Math.random() - 0.5) * 8,
+          y: 175,
+          vx: (Math.random() - 0.5) * 8,
+          vy: 50 + Math.random() * 40,
+          r: 3.5 + Math.random() * 1.5,
+          targetBasin: null,
+        });
+      }
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.vy += 320 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.y > 642) particles.splice(i, 1);
+      }
+      return;
     }
 
     if (mode !== 'playing') return;
