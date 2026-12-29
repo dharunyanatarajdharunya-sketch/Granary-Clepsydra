@@ -452,17 +452,62 @@
     { index: 4, roman: 'V', name: 'Grand Harvest Weir', diff: 'Master', diffClass: 'diff-master', desc: 'Peak drainage & master grain target.' },
   ];
 
-  let unlockedLevel = 0; // 0-indexed highest unlocked level
-  try {
-    const saved = parseInt(localStorage.getItem('gc_unlocked_level') || '0', 10);
-    if (!Number.isNaN(saved)) unlockedLevel = Math.max(0, Math.min(4, saved));
-  } catch { }
+  // --- Player Progress Persistence (localStorage) ---
+  const PROGRESS_KEY = 'gc_progress_v1';
+  let progress = {
+    unlockedLevel: 0,
+    completedLevels: [],
+    highScores: {},
+    muted: false,
+  };
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(PROGRESS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          progress.unlockedLevel = Math.max(0, Math.min(4, parseInt(parsed.unlockedLevel, 10) || 0));
+          progress.completedLevels = Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [];
+          progress.highScores = parsed.highScores && typeof parsed.highScores === 'object' ? parsed.highScores : {};
+          progress.muted = Boolean(parsed.muted);
+        }
+      }
+    } catch { }
+  }
+
+  function saveProgress() {
+    try {
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+    } catch { }
+  }
+
+  loadProgress();
+  let unlockedLevel = progress.unlockedLevel;
+  // Restore saved sound preference immediately
+  sound.muted = progress.muted;
 
   function saveUnlocked(idx) {
     if (idx > unlockedLevel && idx <= 4) {
       unlockedLevel = idx;
-      try { localStorage.setItem('gc_unlocked_level', String(unlockedLevel)); } catch { }
+      progress.unlockedLevel = unlockedLevel;
+      saveProgress();
     }
+  }
+
+  function recordLevelCompletion(idx, score) {
+    if (!progress.completedLevels.includes(idx)) {
+      progress.completedLevels.push(idx);
+    }
+    const prev = progress.highScores[idx] || 0;
+    if (score > prev) {
+      progress.highScores[idx] = score;
+    }
+    if (idx + 1 > unlockedLevel && idx + 1 <= 4) {
+      unlockedLevel = idx + 1;
+      progress.unlockedLevel = unlockedLevel;
+    }
+    saveProgress();
   }
 
   function buildLevelByIndex(index) {
@@ -490,16 +535,19 @@
     levelCardsGrid.innerHTML = '';
     LEVEL_CATALOG.forEach(meta => {
       const isUnlocked = meta.index <= unlockedLevel;
+      const isDone = progress.completedLevels.includes(meta.index);
+      const best = progress.highScores[meta.index] || 0;
       const card = document.createElement('div');
       card.className = `level-card${isUnlocked ? '' : ' locked'}`;
       card.innerHTML = `
         <div class="level-card-top">
-          <span class="level-card-badge">TERRACE ${meta.roman}</span>
+          <span class="level-card-badge">TERRACE ${meta.roman}${isDone ? ' ✓' : ''}</span>
           <span class="diff-pill ${meta.diffClass}">${meta.diff}</span>
         </div>
         <h3>${meta.name}</h3>
         <p>${meta.desc}</p>
-        <div class="level-card-status">${isUnlocked ? '▶ Play Level' : '🔒 Locked'}</div>
+        ${best > 0 ? `<div style="font-size:11px;color:#e0b364;font-weight:600;">Best: ${best.toLocaleString()}</div>` : ''}
+        <div class="level-card-status">${isUnlocked ? (isDone ? '↻ Replay Level' : '▶ Play Level') : '🔒 Locked'}</div>
       `;
       if (isUnlocked) {
         card.addEventListener('click', () => startGame(meta.index));
@@ -685,11 +733,15 @@
     btnSpeed.textContent = `${speedMult}×`;
   });
   function syncSoundButtons() {
+    progress.muted = sound.muted;
+    saveProgress();
     btnMute.textContent = sound.muted ? '🔇' : '🔊';
     const label = sound.muted ? '🔇 Sound: Off' : '🔊 Sound: On';
     if (btnStartSound) btnStartSound.textContent = label;
     if (btnPauseSound) btnPauseSound.textContent = label;
   }
+  // Sync UI labels with restored sound preference on startup
+  syncSoundButtons();
   btnMute.addEventListener('click', () => {
     sound.setMuted(!sound.muted);
     syncSoundButtons();
@@ -1005,6 +1057,7 @@
       totalScoreAllLevels += levelScore;
       totalGrainAllLevels += stored;
       totalTimeAllLevels += elapsedTime;
+      recordLevelCompletion(currentLevelIndex, levelScore);
 
         if (currentLevelIndex < 4) {
           saveUnlocked(currentLevelIndex + 1);
