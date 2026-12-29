@@ -47,11 +47,13 @@
   const btnPlayAgain = document.getElementById('btnPlayAgain');
   const btnVictoryTitle = document.getElementById('btnVictoryTitle');
 
-  // --- Sound Engine (Web Audio API) ---
+  // --- Sound Engine (Web Audio API: Music + SFX) ---
   class SoundEngine {
     constructor() {
       this.ctx = null;
       this.muted = false;
+      this.musicTimer = null;
+      this.musicStep = 0;
     }
     ensure() {
       if (this.muted) return null;
@@ -62,7 +64,43 @@
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => { });
       }
+      this.startMusic();
       return this.ctx;
+    }
+    startMusic() {
+      if (this.muted || this.musicTimer) return;
+      const notes = [293.66, 349.23, 440.0, 392.0, 293.66, 329.63, 440.0, 523.25];
+      this.musicTimer = setInterval(() => {
+        if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+        const freq = notes[this.musicStep % notes.length];
+        this.musicStep += 1;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.022, now + 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.3);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 1.35);
+      }, 1450);
+    }
+    stopMusic() {
+      if (this.musicTimer) {
+        clearInterval(this.musicTimer);
+        this.musicTimer = null;
+      }
+    }
+    setMuted(flag) {
+      this.muted = flag;
+      if (this.muted) {
+        this.stopMusic();
+      } else {
+        this.ensure();
+      }
     }
     playDrip() {
       const c = this.ensure();
@@ -605,12 +643,12 @@
     }
   }
   btnMute.addEventListener('click', () => {
-    sound.muted = !sound.muted;
+    sound.setMuted(!sound.muted);
     syncSoundButtons();
   });
   if (btnStartSound) {
     btnStartSound.addEventListener('click', () => {
-      sound.muted = !sound.muted;
+      sound.setMuted(!sound.muted);
       if (!sound.muted) sound.playGate();
       syncSoundButtons();
     });
