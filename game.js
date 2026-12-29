@@ -1131,6 +1131,81 @@
       ctx.restore();
     }
 
+    function drawGrainElevator(x1, y1, x2, y2, t, flowFactor, flip) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+      const beltW = 18;
+      const wheelR = 13;
+      const speed = 34 * flowFactor;
+      const offset = (t * speed) % 36;
+
+      ctx.save();
+      ctx.translate(x1, y1);
+      ctx.rotate(angle);
+
+      // Structural timber backing
+      ctx.fillStyle = 'rgba(26, 18, 12, 0.72)';
+      ctx.fillRect(0, -beltW / 2 - 4, len, beltW + 8);
+      ctx.strokeStyle = 'rgba(184, 138, 68, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(0, -beltW / 2 - 4, len, beltW + 8);
+
+      // Moving conveyor belt edges
+      ctx.strokeStyle = '#3b2c1f';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, -beltW / 2 + 2);
+      ctx.lineTo(len, -beltW / 2 + 2);
+      ctx.moveTo(0, beltW / 2 - 2);
+      ctx.lineTo(len, beltW / 2 - 2);
+      ctx.stroke();
+
+      // Animated grain buckets moving upward along the belt
+      const bucketCount = Math.floor(len / 36);
+      for (let i = 0; i <= bucketCount; i++) {
+        const bx = (i * 36 + offset) % len;
+        // Bucket slat
+        ctx.fillStyle = '#8c6632';
+        ctx.fillRect(bx - 2, -beltW / 2 + 1, 5, beltW - 2);
+        // Golden grain mound riding each bucket
+        ctx.fillStyle = '#f0c25c';
+        ctx.beginPath();
+        ctx.arc(bx + 4, flip ? 3 : -3, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff0b8';
+        ctx.beginPath();
+        ctx.arc(bx + 3, flip ? 2 : -4, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Rotating pulley wheels at both ends
+      [0, len].forEach(wx => {
+        ctx.save();
+        ctx.translate(wx, 0);
+        ctx.rotate((t * flowFactor) * 1.9);
+        ctx.fillStyle = '#5c4120';
+        ctx.beginPath();
+        ctx.arc(0, 0, wheelR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#e0b364';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.strokeStyle = '#1d140c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-wheelR + 2, 0);
+        ctx.lineTo(wheelR - 2, 0);
+        ctx.moveTo(0, -wheelR + 2);
+        ctx.lineTo(0, wheelR - 2);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      ctx.restore();
+    }
+
     function drawBackground() {
       const t = performance.now() / 1000;
 
@@ -1201,6 +1276,10 @@
       // Slow timber waterwheels in lower background
       drawWaterwheel(120, 565, 68, gearT * 0.48);
       drawWaterwheel(1080, 565, 62, -gearT * 0.44);
+
+      // 5b. Animated grain elevator conveyor belts feeding the upper terrace
+      drawGrainElevator(285, 625, 365, 130, t, flowFactor, false);
+      drawGrainElevator(915, 625, 835, 130, t, flowFactor, true);
 
       // 5. Mechanical verdigris copper pipes running across terraces
       ctx.save();
